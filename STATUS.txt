@@ -1,9 +1,11 @@
 STATUS: EXPERIMENTAL NATIVE DEVELOPMENT BUILD
-Visual direction: KNULLI Game Store browser prototype v0.6
-Target: Anbernic RG35XX H (H700, AArch64), KNULLI Scarab
-Native UI: SDL2 / C++17, logical 640x480, keyboard and SDL game-controller input
-Build pipeline: Ubuntu ARM64 SDL2 cross-compile candidate via GitHub Actions
-Not verified: KNULLI ABI compatibility, launch on hardware, exact firmware SDL libraries
-Not implemented: remote catalogue backend, artwork service, GOG OAuth, download manager,
-archive verification, ScummVM install integration, persistent installed-games library
-Do not label the artifact production-ready until on-device checks are passed.
+Visual direction: v0.6 baseline retained
+Target: Anbernic RG35XX H (H700), KNULLI Scarab
+Native UI: SDL2 / C++17, logical 640x480, controller navigation
+Latest UI changes: SCUMMVM opens directly to the available-games list; physical B selects and A backs out; selectable Settings screen includes Amiga/C64 colour toggle and account-provider page.
+Account page: UI placeholder only. GOG/Steam/itch.io authentication is NOT implemented. Do not enter passwords; future integrations must use provider-approved authorisation/token flows.
+Installer: NOT IMPLEMENTED. The Install Game action is an explicit placeholder and does not modify storage.
+Confirmed ScummVM destination from KNULLI documentation: /userdata/roms/scummvm/<game-folder>/ with game data directly inside that folder; avoid extra nested folders. KNULLI game-list refresh is required after adding files.
+Build pipeline: GitHub Actions AArch64 SDL2 candidate build.
+Not verified: exact KNULLI runtime ABI, network downloader, archive extraction, integrity checks, game-specific data validation, automatic gamelist refresh, hardware launch of this revision.
+Do not label the artifact production-ready until installation and account flows are implemented and tested.
