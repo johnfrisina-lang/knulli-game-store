@@ -1,32 +1,24 @@
-# KNULLI Game Store
+# KNULLI Game Store — native SDL2 development build
 
-Native-first game catalogue and launcher for KNULLI handhelds, targeting the Anbernic RG35XX H (H700).
+**Visual reference:** v0.6 browser prototype. **Target:** Anbernic RG35XX H / KNULLI Scarab (H700, AArch64).
 
-## Status
+This repository contains a native C++17/SDL2 application source and an automated AArch64 build. The app does not require a browser. It renders at a 640×480 logical resolution, uses large high-contrast controls, and supports D-pad plus A/B controller input.
 
-This repository is the project source and build pipeline. A successful CI build produces an ARM64 Linux candidate; it is **not automatically certified for KNULLI Scarab**. Test on-device before treating a build as a release.
+## Implemented
+- 4:3 native UI with Amiga/C64 neon palette toggle.
+- Platform → genre → recommended games → game details navigation.
+- ScummVM is the only populated platform; other platform tiles clearly indicate that their catalogues are not connected.
+- Twelve ScummVM genre categories, including point-and-click and graphic-adventure aggregate categories.
+- Curated starter entries with official ScummVM or GOG source URLs.
+- Controller input, keyboard fallback, and SDL URL-open action where the runtime supplies a URL handler.
+- Scroll handling for longer game lists.
 
-The v0.6 browser prototype is the visual reference. Keep its layout and interaction model stable: large controls, simple navigation, 4:3 640x480 target, retro 16-bit aesthetic.
+## Not implemented
+This is not yet a production game store. There is no online catalogue service, account/OAuth integration, box-art or screenshot provider, download manager, archive verification, ScummVM content installer, or persistent installed-games library. Commercial game files are not bundled. Source links do not automatically download or install games.
 
 ## Build
+A push to `main` triggers GitHub Actions workflow **Build KNULLI ARM64 candidate**. The workflow compiles against Ubuntu's ARM64 SDL2 package and uploads a candidate ZIP. Download it from the completed workflow run's Artifacts section.
 
-The GitHub Actions workflow `Build ARM64` builds the SDL2 application for a generic AArch64 Linux target and uploads a zip artifact. Runtime ABI and SDL dependencies must be validated against the target KNULLI image.
-
-## Install layout (after compatibility validation)
-
-```
-/userdata/roms/ports/
-  KNULLI Game Store.sh
-  knulli-game-store/
-    knulli-game-store
-    assets/
-```
-
-## Current scope
-
-- Native SDL2 UI skeleton and controller navigation.
-- Seed catalogue for ScummVM point-and-click titles.
-- Source URLs only; no copyrighted game files are bundled.
-- No store account, payment, DRM bypass, or unauthorised download functionality.
+This is an AArch64 build candidate, not a KNULLI Scarab-certified executable. It may need rebuilding against the exact KNULLI toolchain/sysroot if the device's SDL2/glibc ABI differs.
 
 See [BUILDING.md](BUILDING.md) and [docs/DEVICE_TEST.md](docs/DEVICE_TEST.md).
