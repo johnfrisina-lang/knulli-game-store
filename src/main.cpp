@@ -13,7 +13,7 @@ struct Game { std::string name, genre, year, availability, source, url, desc; };
 static const std::vector<Item> platforms = {
  {"SCUMMVM","POINT-AND-CLICK ADVENTURES"},{"DOS","CLASSIC PC GAMES"},
  {"AMIGA","16-BIT HOME COMPUTER"},{"PORTS","NATIVE AND ENHANCED PORTS"},
- {"ARCADE","COIN-OP CLASSICS"},{"COMMODORE 64","8-BIT HOME COMPUTER"}
+ {"ARCADE","COIN-OP CLASSICS"},{"COMMODORE 64","8-BIT HOME COMPUTER"},{"SETTINGS","ACCOUNTS AND DISPLAY"}
 };
 static const std::vector<std::string> scummGenres = {
  "POINT-AND-CLICK","GRAPHIC ADVENTURE","MYSTERY & DETECTIVE","COMEDY ADVENTURE",
@@ -47,7 +47,7 @@ void text(int x,int y,const std::string&s,int scale,Color c,int maxw=600){color(
 std::string clip(std::string s,int n){if((int)s.size()>n)return s.substr(0,n-3)+"...";return s;}
 void button(int x,int y,int w,int h,const std::string&title,const std::string&sub,bool active){rect(x,y,w,h,active?PANEL2:PANEL);outline(x,y,w,h,active?CYAN:PURPLE,4);text(x+12,y+14,clip(title,23),2,WHITE,w-20);if(!sub.empty())text(x+12,y+h-23,clip(sub,34),1,MUTED,w-20);}
 void header(const std::string&t,const std::string&sub){rect(0,0,640,55,{8,11,32});rect(0,52,640,3,amiga?PINK:CYAN);text(16,12,"KNULLI GAME STORE",2,amiga?PINK:CYAN);text(16,34,t,1,WHITE);text(400,17,amiga?"AMIGA NEON":"C64 NEON",1,MINT);text(16,65,sub,1,MUTED);}
-void footer(){rect(0,446,640,34,{8,11,32});rect(0,446,640,2,amiga?PINK:CYAN);text(14,459,"D-PAD MOVE   A SELECT   B BACK",1,CYAN);text(500,459,"NATIVE 0.6",1,MUTED);if(!notice.empty()&&notice!="SELECT A PLATFORM")text(14,434,clip(notice,94),1,MINT);}
+void footer(){rect(0,446,640,34,{8,11,32});rect(0,446,640,2,amiga?PINK:CYAN);text(14,459,"D-PAD MOVE   B SELECT   A BACK",1,CYAN);text(500,459,"NATIVE 0.6",1,MUTED);if(!notice.empty()&&notice!="SELECT A PLATFORM")text(14,434,clip(notice,94),1,MINT);}
 std::vector<int> filteredGames(){
  std::vector<int> ids;
  for(int i=0;i<(int)games.size();i++){
@@ -58,28 +58,32 @@ std::vector<int> filteredGames(){
 }
 void draw(){
  rect(0,0,640,480,BG);
- if(screen==0){header("CHOOSE PLATFORM","PICK A SYSTEM TO BROWSE ITS GAMES");for(int i=0;i<6;i++){int x=14+(i%2)*306,y=92+(i/2)*108;button(x,y,294,94,platforms[i].name,platforms[i].sub,selected==i);}}
+ if(screen==0){header("CHOOSE PLATFORM","PICK A SYSTEM TO BROWSE ITS GAMES");for(int i=0;i<7;i++){int x=14+(i%2)*306,y=88+(i/2)*85;button(x,y,294,76,platforms[i].name,platforms[i].sub,selected==i);}}
  else if(screen==1){header("CHOOSE GENRE",platforms[platform].name+" / SELECT A GENRE");for(int i=0;i<12;i++){int x=14+(i%2)*306,y=91+(i/2)*57;button(x,y,294,49,scummGenres[i],"",selected==i);}}
  else if(screen==2){
-  header("POPULAR & RECOMMENDED",platforms[platform].name+" / "+scummGenres[genre]);int shown=0;auto ids=filteredGames();
+  header("AVAILABLE GAMES",platforms[platform].name+" / SELECT A GAME");int shown=0;auto ids=filteredGames();
   for(int pos=scroll;pos<(int)ids.size()&&shown<6;pos++){int idx=ids[pos],y=91+shown*56;button(14,y,612,49,games[idx].name,games[idx].year+"  /  "+games[idx].availability,selected==shown);shown++;}
   if(ids.size()>6)text(540,426,std::to_string(std::min(scroll+6,(int)ids.size()))+"/"+std::to_string(ids.size()),1,MINT);
   if(shown==0)text(24,120,"NO GAMES IN THIS GENRE YET",2,MUTED);
  } else if(screen==3){
-  const auto&g=games[game];header("GAME DETAILS",g.name);rect(18,92,604,235,NAVY);outline(18,92,604,235,CYAN,3);text(34,110,g.name,2,WHITE,560);text(34,145,g.year+"  /  "+g.availability,1,MINT);text(34,174,clip(g.desc,76),1,MUTED,560);text(34,224,"SOURCE: "+g.source,1,CYAN,560);text(34,249,clip(g.url,82),1,WHITE,560);button(18,347,294,75,"OPEN SOURCE LINK","REQUIRES A SYSTEM URL HANDLER",selected==0);button(328,347,294,75,"BACK TO GAMES","NO DOWNLOAD ENGINE IN THIS BUILD",selected==1);
+  const auto&g=games[game];header("GAME DETAILS",g.name);rect(18,92,604,235,NAVY);outline(18,92,604,235,CYAN,3);text(34,110,g.name,2,WHITE,560);text(34,145,g.year+"  /  "+g.availability,1,MINT);text(34,174,clip(g.desc,76),1,MUTED,560);text(34,224,"SOURCE: "+g.source,1,CYAN,560);text(34,249,clip(g.url,82),1,WHITE,560);button(18,347,194,75,"SOURCE PAGE","OPEN OFFICIAL GAME SOURCE",selected==0);button(222,347,194,75,"INSTALL GAME","INSTALLER IN DEVELOPMENT",selected==1);button(426,347,196,75,"BACK","RETURN TO GAME LIST",selected==2);
  } else if(screen==4){header("MY GAMES","LOCAL LIBRARY INTEGRATION IS NOT YET CONNECTED");button(14,100,612,90,"NO INSTALLED GAMES","INSTALL ENGINE IS NOT PART OF THIS SOURCE BUILD",true);}
  else if(screen==5){header("PLATFORM NOT READY",platforms[platform].name+" / CATALOGUE NOT CONNECTED");rect(18,110,604,210,NAVY);outline(18,110,604,210,PINK,3);text(38,140,"THIS PLATFORM IS RESERVED",2,WHITE);text(38,180,"ITS CATALOGUE AND INSTALLER ARE NOT",1,MUTED);text(38,198,"IMPLEMENTED IN THIS BUILD.",1,MUTED);text(38,246,"SCUMMVM IS THE FIRST SUPPORTED PLATFORM.",1,CYAN);}
+ else if(screen==6){header("SETTINGS","DISPLAY AND ACCOUNT PREFERENCES");button(18,105,604,72,"COLOUR SCHEME",amiga?"AMIGA NEON - PRESS B TO CHANGE":"C64 NEON - PRESS B TO CHANGE",selected==0);button(18,190,604,72,"ACCOUNT CONNECTIONS","GOG / STEAM / ITCH.IO / OTHER SOURCES",selected==1);button(18,275,604,72,"BACK","RETURN TO PLATFORMS",selected==2);}
+ else if(screen==7){header("ACCOUNT CONNECTIONS","LINK YOUR EXISTING GAME LIBRARIES");const char* providers[]={"GOG.COM","STEAM","ITCH.IO","INTERNET ARCHIVE"};const char* details[]={"SECURE SIGN-IN - NOT CONNECTED","SECURE SIGN-IN - NOT CONNECTED","ACCOUNT LINKING - NOT CONNECTED","PUBLIC CATALOGUE SOURCES"};for(int i=0;i<4;i++)button(18,91+i*69,604,59,providers[i],details[i],selected==i);text(22,385,"NEVER ENTER YOUR ACCOUNT PASSWORD IN THIS APP.",1,MINT);text(22,403,"SECURE AUTHORISATION WILL BE ADDED IN A FUTURE UPDATE.",1,MUTED);}
  footer();SDL_RenderPresent(ren);
 }
-void back(){if(screen==3){screen=2;selected=0;}else if(screen==2){screen=1;selected=genre;scroll=0;}else if(screen==1||screen==5){screen=0;selected=platform;}else if(screen==4){screen=0;selected=0;}}
+void back(){if(screen==3){screen=2;selected=0;}else if(screen==2){screen=0;selected=platform;scroll=0;}else if(screen==1||screen==5||screen==6){screen=0;selected=0;}else if(screen==7){screen=6;selected=1;}else if(screen==4){screen=0;selected=0;}}
 void choose(){
- if(screen==0){platform=selected;if(platform==0){screen=1;selected=0;}else{screen=5;selected=0;}}
+ if(screen==0){if(selected==6){screen=6;selected=0;}else{platform=selected;if(platform==0){genre=0;screen=2;selected=0;scroll=0;}else{screen=5;selected=0;}}}
+ else if(screen==6){if(selected==0){amiga=!amiga;notice=amiga?"AMIGA NEON SELECTED":"C64 NEON SELECTED";}else if(selected==1){screen=7;selected=0;}else back();}
+ else if(screen==7){const char* p[]={"GOG SECURE SIGN-IN IS NOT IMPLEMENTED YET","STEAM SIGN-IN IS NOT IMPLEMENTED YET","ITCH.IO LINKING IS NOT IMPLEMENTED YET","INTERNET ARCHIVE SOURCES ARE PUBLIC"};notice=p[selected];}
  else if(screen==1){genre=selected;screen=2;selected=0;scroll=0;}
  else if(screen==2){auto ids=filteredGames();if(selected<(int)ids.size()){game=ids[scroll+selected];screen=3;selected=1;}}
- else if(screen==3){if(selected==0){if(SDL_VERSION_ATLEAST(2,0,14)){if(SDL_OpenURL(games[game].url.c_str())!=0)notice="URL OPEN FAILED - USE THE DISPLAYED LINK";}else notice="SDL 2.0.14+ REQUIRED TO OPEN URL";}else{screen=2;selected=0;}}
+ else if(screen==3){if(selected==0){if(SDL_VERSION_ATLEAST(2,0,14)){if(SDL_OpenURL(games[game].url.c_str())!=0)notice="URL OPEN FAILED - USE THE DISPLAYED LINK";}else notice="SDL 2.0.14+ REQUIRED TO OPEN URL";}else if(selected==1){notice="INSTALLER NOT READY - NO FILES HAVE BEEN CHANGED";}else{screen=2;selected=0;}}
 }
 void move(int dx,int dy){
- int n=screen==0?6:screen==1?12:screen==2?std::min(6,(int)filteredGames().size()):screen==3?2:1;
+ int n=screen==0?7:screen==1?12:screen==2?std::min(6,(int)filteredGames().size()):screen==3?3:screen==6?3:screen==7?4:1;
  int cols=(screen==0||screen==1)?2:1;int v=selected+(dy?dy*cols:dx);selected=std::max(0,std::min(n-1,v));
  if(screen==2){const int total=(int)filteredGames().size();if(dy>0&&selected==5&&scroll+6<total)scroll++;if(dy<0&&selected==0&&scroll>0)scroll--;}
 }
@@ -93,7 +97,7 @@ int main(){
  draw();
  while(running){SDL_Event e;while(SDL_WaitEvent(&e)){if(e.type==SDL_QUIT){running=false;break;}
   if(e.type==SDL_KEYDOWN){switch(e.key.keysym.sym){case SDLK_ESCAPE:case SDLK_BACKSPACE:back();break;case SDLK_UP:move(0,-1);break;case SDLK_DOWN:move(0,1);break;case SDLK_LEFT:move(-1,0);break;case SDLK_RIGHT:move(1,0);break;case SDLK_RETURN:case SDLK_SPACE:choose();break;case SDLK_TAB:amiga=!amiga;break;default:break;}draw();}
-  if(e.type==SDL_CONTROLLERBUTTONDOWN){switch(e.cbutton.button){case SDL_CONTROLLER_BUTTON_DPAD_UP:move(0,-1);break;case SDL_CONTROLLER_BUTTON_DPAD_DOWN:move(0,1);break;case SDL_CONTROLLER_BUTTON_DPAD_LEFT:move(-1,0);break;case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:move(1,0);break;case SDL_CONTROLLER_BUTTON_A:choose();break;case SDL_CONTROLLER_BUTTON_B:back();break;case SDL_CONTROLLER_BUTTON_START:amiga=!amiga;break;default:break;}draw();}
+  if(e.type==SDL_CONTROLLERBUTTONDOWN){switch(e.cbutton.button){case SDL_CONTROLLER_BUTTON_DPAD_UP:move(0,-1);break;case SDL_CONTROLLER_BUTTON_DPAD_DOWN:move(0,1);break;case SDL_CONTROLLER_BUTTON_DPAD_LEFT:move(-1,0);break;case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:move(1,0);break;case SDL_CONTROLLER_BUTTON_B:choose();break;case SDL_CONTROLLER_BUTTON_A:back();break;case SDL_CONTROLLER_BUTTON_START:if(screen==0){screen=6;selected=0;}else if(screen==6||screen==7)back();else amiga=!amiga;break;default:break;}draw();}
  }}
  if(pad)SDL_GameControllerClose(pad);SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();return 0;
 }
