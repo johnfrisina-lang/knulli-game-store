@@ -1,0 +1,83 @@
+name: Build KNULLI ARM64 candidate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'cmake/**'
+      - 'packaging/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/build-arm64.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: knulli-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-arm64:
+    name: Cross-compile AArch64 SDL2 app
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install AArch64 compiler and SDL2
+        run: |
+          sudo dpkg --add-architecture arm64
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config g++-aarch64-linux-gnu \
+            libsdl2-dev:arm64 zip file binutils
+      - name: Verify cross SDL2 metadata
+        env:
+          PKG_CONFIG_ALLOW_CROSS: '1'
+          PKG_CONFIG_SYSROOT_DIR: /
+          PKG_CONFIG_LIBDIR: /usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
+        run: |
+          pkg-config --modversion sdl2
+          pkg-config --cflags --libs sdl2
+      - name: Configure AArch64 build
+        env:
+          PKG_CONFIG_ALLOW_CROSS: '1'
+          PKG_CONFIG_SYSROOT_DIR: /
+          PKG_CONFIG_LIBDIR: /usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
+        run: >-
+          cmake -S . -B build-arm64 -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-linux-gnu.cmake
+      - name: Compile
+        env:
+          PKG_CONFIG_ALLOW_CROSS: '1'
+          PKG_CONFIG_SYSROOT_DIR: /
+          PKG_CONFIG_LIBDIR: /usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
+        run: cmake --build build-arm64 --parallel 2
+      - name: Verify binary architecture and dependencies
+        run: |
+          file build-arm64/knulli-game-store
+          readelf -h build-arm64/knulli-game-store | grep -E 'Machine:.*AArch64'
+          readelf -d build-arm64/knulli-game-store | grep NEEDED || true
+      - name: Assemble SD-card candidate ZIP
+        run: |
+          rm -rf release
+          mkdir -p release/knulli-game-store
+          install -m 755 build-arm64/knulli-game-store release/knulli-game-store/knulli-game-store
+          install -m 755 'packaging/KNULLI Game Store.sh' 'release/KNULLI Game Store.sh'
+          cp packaging/INSTALL.txt release/INSTALL.txt
+          cp STATUS.txt release/STATUS.txt
+          cd release
+          zip -r ../knulli-game-store-arm64-candidate.zip .
+          cd ..
+          sha256sum knulli-game-store-arm64-candidate.zip | tee knulli-game-store-arm64-candidate.zip.sha256
+      - name: Upload candidate package
+        uses: actions/upload-artifact@v4
+        with:
+          name: knulli-game-store-arm64-candidate
+          path: |
+            knulli-game-store-arm64-candidate.zip
+            knulli-game-store-arm64-candidate.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
