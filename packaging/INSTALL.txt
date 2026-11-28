@@ -1,0 +1,19 @@
+KNULLI GAME STORE — EXPERIMENTAL TEST PACKAGE
+
+1. Back up your SD card first.
+2. Open the SHARE partition on the card.
+3. Extract this ZIP directly into SHARE/roms/ports/.
+4. Confirm the result is:
+   SHARE/roms/ports/KNULLI Game Store.sh
+   SHARE/roms/ports/knulli-game-store/knulli-game-store
+5. Safely eject the card and boot KNULLI.
+6. Open Ports and select KNULLI Game Store.
+
+This is an experimental AArch64 candidate built against Ubuntu ARM64 SDL2,
+not a KNULLI Scarab-certified release. It may fail to launch if KNULLI's SDL2,
+glibc, display backend, or runtime library versions differ. If it fails, record
+the error and report it with the firmware version.
+
+No game files are included. Source links do not perform downloads or installs.
+The remote catalogue, artwork service, account integration, download manager,
+archive verification and game installation are not implemented yet.
