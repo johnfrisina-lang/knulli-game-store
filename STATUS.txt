@@ -1,0 +1,9 @@
+STATUS: EXPERIMENTAL NATIVE DEVELOPMENT BUILD
+Visual direction: KNULLI Game Store browser prototype v0.6
+Target: Anbernic RG35XX H (H700, AArch64), KNULLI Scarab
+Native UI: SDL2 / C++17, logical 640x480, keyboard and SDL game-controller input
+Build pipeline: Ubuntu ARM64 SDL2 cross-compile candidate via GitHub Actions
+Not verified: KNULLI ABI compatibility, launch on hardware, exact firmware SDL libraries
+Not implemented: remote catalogue backend, artwork service, GOG OAuth, download manager,
+archive verification, ScummVM install integration, persistent installed-games library
+Do not label the artifact production-ready until on-device checks are passed.
