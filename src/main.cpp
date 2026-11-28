@@ -13,7 +13,8 @@ struct Game { std::string name, genre, year, availability, source, url, desc; };
 static const std::vector<Item> platforms = {
  {"SCUMMVM","POINT-AND-CLICK ADVENTURES"},{"DOS","CLASSIC PC GAMES"},
  {"AMIGA","16-BIT HOME COMPUTER"},{"PORTS","NATIVE AND ENHANCED PORTS"},
- {"ARCADE","COIN-OP CLASSICS"},{"COMMODORE 64","8-BIT HOME COMPUTER"},{"SETTINGS","ACCOUNTS AND DISPLAY"}
+ {"ARCADE","COIN-OP CLASSICS"},{"COMMODORE 64","8-BIT HOME COMPUTER"},{"SETTINGS","ACCOUNTS AND DISPLAY"},
+ {"QUIT APP","EXIT TO KNULLI"}
 };
 static const std::vector<std::string> scummGenres = {
  "POINT-AND-CLICK","GRAPHIC ADVENTURE","MYSTERY & DETECTIVE","COMEDY ADVENTURE",
@@ -58,7 +59,7 @@ std::vector<int> filteredGames(){
 }
 void draw(){
  rect(0,0,640,480,BG);
- if(screen==0){header("CHOOSE PLATFORM","PICK A SYSTEM TO BROWSE ITS GAMES");for(int i=0;i<7;i++){int x=14+(i%2)*306,y=88+(i/2)*85;button(x,y,294,76,platforms[i].name,platforms[i].sub,selected==i);}}
+ if(screen==0){header("CHOOSE PLATFORM","PICK A SYSTEM TO BROWSE ITS GAMES");for(int i=0;i<8;i++){int x=14+(i%2)*306,y=88+(i/2)*85;button(x,y,294,76,platforms[i].name,platforms[i].sub,selected==i);}}
  else if(screen==1){header("CHOOSE GENRE",platforms[platform].name+" / SELECT A GENRE");for(int i=0;i<12;i++){int x=14+(i%2)*306,y=91+(i/2)*57;button(x,y,294,49,scummGenres[i],"",selected==i);}}
  else if(screen==2){
   header("AVAILABLE GAMES",platforms[platform].name+" / SELECT A GAME");int shown=0;auto ids=filteredGames();
@@ -75,7 +76,7 @@ void draw(){
 }
 void back(){if(screen==3){screen=2;selected=0;}else if(screen==2){screen=0;selected=platform;scroll=0;}else if(screen==1||screen==5||screen==6){screen=0;selected=0;}else if(screen==7){screen=6;selected=1;}else if(screen==4){screen=0;selected=0;}}
 void choose(){
- if(screen==0){if(selected==6){screen=6;selected=0;}else{platform=selected;if(platform==0){genre=0;screen=2;selected=0;scroll=0;}else{screen=5;selected=0;}}}
+ if(screen==0){if(selected==7){running=false;}else if(selected==6){screen=6;selected=0;}else{platform=selected;if(platform==0){genre=0;screen=2;selected=0;scroll=0;}else{screen=5;selected=0;}}}
  else if(screen==6){if(selected==0){amiga=!amiga;notice=amiga?"AMIGA NEON SELECTED":"C64 NEON SELECTED";}else if(selected==1){screen=7;selected=0;}else back();}
  else if(screen==7){const char* p[]={"GOG SECURE SIGN-IN IS NOT IMPLEMENTED YET","STEAM SIGN-IN IS NOT IMPLEMENTED YET","ITCH.IO LINKING IS NOT IMPLEMENTED YET","INTERNET ARCHIVE SOURCES ARE PUBLIC"};notice=p[selected];}
  else if(screen==1){genre=selected;screen=2;selected=0;scroll=0;}
@@ -83,7 +84,7 @@ void choose(){
  else if(screen==3){if(selected==0){if(SDL_VERSION_ATLEAST(2,0,14)){if(SDL_OpenURL(games[game].url.c_str())!=0)notice="URL OPEN FAILED - USE THE DISPLAYED LINK";}else notice="SDL 2.0.14+ REQUIRED TO OPEN URL";}else if(selected==1){notice="INSTALLER NOT READY - NO FILES HAVE BEEN CHANGED";}else{screen=2;selected=0;}}
 }
 void move(int dx,int dy){
- int n=screen==0?7:screen==1?12:screen==2?std::min(6,(int)filteredGames().size()):screen==3?3:screen==6?3:screen==7?4:1;
+ int n=screen==0?8:screen==1?12:screen==2?std::min(6,(int)filteredGames().size()):screen==3?3:screen==6?3:screen==7?4:1;
  int cols=(screen==0||screen==1)?2:1;int v=selected+(dy?dy*cols:dx);selected=std::max(0,std::min(n-1,v));
  if(screen==2){const int total=(int)filteredGames().size();if(dy>0&&selected==5&&scroll+6<total)scroll++;if(dy<0&&selected==0&&scroll>0)scroll--;}
 }
