@@ -75,6 +75,11 @@ std::string findRetsurfLauncher(){
 void launchRetsurf(){
  const std::string launcher=findRetsurfLauncher();
  if(launcher.empty()){notice="RETSURF NOT FOUND - INSTALL THE PORTMASTER PACKAGE";return;}
+ // The upstream PortMaster launcher accepts this override. It keeps its
+ // own runtime setup but does not need PortMaster's directory variable.
+ const std::filesystem::path launcherPath(launcher);
+ const std::string gameDir=(launcherPath.parent_path()/"retsurf").string();
+ setenv("RETSURF_GAMEDIR",gameDir.c_str(),1);
  closeSdl();
  pid_t child=fork();
  if(child==0){execl("/bin/bash","bash",launcher.c_str(),(char*)nullptr);_exit(127);}
