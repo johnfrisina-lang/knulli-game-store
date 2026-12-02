@@ -78,7 +78,7 @@ void launchRetsurf(){
  closeSdl();
  pid_t child=fork();
  if(child==0){execl("/bin/bash","bash",launcher.c_str(),(char*)nullptr);_exit(127);}
- if(child>0){int status=0;while(waitpid(child,&status,0)<0){}}
+ if(child>0){int status=0;(void)waitpid(child,&status,0);}
  if(!initSdl()){running=false;return;}
  notice="RETURNED FROM RETSURF";
 }
