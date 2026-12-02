@@ -22,60 +22,34 @@ concurrency:
 
 jobs:
   build-arm64:
-    name: Cross-compile AArch64 SDL2 app
-    runs-on: ubuntu-22.04
+    name: Build native AArch64 SDL2 app
+    runs-on: ubuntu-22.04-arm
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Configure Ubuntu multiarch package sources
+      - name: Verify ARM64 runner
         run: |
-          sudo dpkg --add-architecture arm64
-          # Keep the runner's native sources AMD64-only; Ubuntu publishes ARM64
-          # packages via ports.ubuntu.com rather than security.ubuntu.com.
-          if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
-            sudo sed -i '/^Suites:/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
-          elif [ -f /etc/apt/sources.list ]; then
-            sudo sed -i 's/^deb /deb [arch=amd64] /' /etc/apt/sources.list
-          fi
-          sudo tee /etc/apt/sources.list.d/arm64-ports.list >/dev/null <<'SOURCES'
-          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports jammy main restricted universe multiverse
-          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports jammy-updates main restricted universe multiverse
-          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports jammy-backports main restricted universe multiverse
-          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports jammy-security main restricted universe multiverse
-          SOURCES
+          test "$(uname -m)" = "aarch64"
+          uname -a
+
+      - name: Install SDL2 build dependencies
+        run: |
           sudo apt-get update
-
-      - name: Install AArch64 compiler and SDL2
-        run: |
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build pkg-config g++-aarch64-linux-gnu \
-            libsdl2-dev:arm64 zip file binutils
+            cmake ninja-build pkg-config g++ libsdl2-dev zip file binutils
 
-      - name: Verify cross SDL2 metadata
-        env:
-          PKG_CONFIG_ALLOW_CROSS: '1'
-          PKG_CONFIG_SYSROOT_DIR: /
-          PKG_CONFIG_LIBDIR: /usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
+      - name: Verify SDL2 metadata
         run: |
           pkg-config --modversion sdl2
           pkg-config --cflags --libs sdl2
 
       - name: Configure AArch64 build
-        env:
-          PKG_CONFIG_ALLOW_CROSS: '1'
-          PKG_CONFIG_SYSROOT_DIR: /
-          PKG_CONFIG_LIBDIR: /usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
         run: >-
           cmake -S . -B build-arm64 -G Ninja
           -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-linux-gnu.cmake
 
       - name: Compile
-        env:
-          PKG_CONFIG_ALLOW_CROSS: '1'
-          PKG_CONFIG_SYSROOT_DIR: /
-          PKG_CONFIG_LIBDIR: /usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
         run: cmake --build build-arm64 --parallel 2
 
       - name: Verify binary architecture and dependencies
