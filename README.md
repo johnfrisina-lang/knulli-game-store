@@ -13,6 +13,12 @@ This repository contains a native C++17/SDL2 application source and an automated
 - Controller input, keyboard fallback, and SDL URL-open action where the runtime supplies a URL handler.
 - Scroll handling for longer game lists.
 
+## Browser integration
+- A **Settings → Web Browser** entry launches the independently installed Retsurf PortMaster browser.
+- RetroBox releases SDL2 before launch and restores its window/controller when Retsurf exits.
+- Retsurf remains an upstream dependency; it is not bundled or forked. Install it from its official PortMaster release.
+- See [docs/RETSURF_INTEGRATION.md](docs/RETSURF_INTEGRATION.md) for setup and limitations.
+
 ## Not implemented
 This is not yet a production game store. There is no online catalogue service, account/OAuth integration, box-art or screenshot provider, download manager, archive verification, ScummVM content installer, or persistent installed-games library. Commercial game files are not bundled. Source links do not automatically download or install games.
 
