@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include <filesystem>
+#include <cstdlib>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -94,7 +95,7 @@ void text(int x,int y,const std::string&s,int scale,Color c,int maxw=600){color(
 std::string clip(std::string s,int n){if((int)s.size()>n)return s.substr(0,n-3)+"...";return s;}
 void button(int x,int y,int w,int h,const std::string&title,const std::string&sub,bool active){rect(x,y,w,h,active?PANEL2:PANEL);outline(x,y,w,h,active?CYAN:PURPLE,4);text(x+12,y+14,clip(title,23),2,WHITE,w-20);if(!sub.empty())text(x+12,y+h-23,clip(sub,34),1,MUTED,w-20);}
 void header(const std::string&t,const std::string&sub){rect(0,0,640,55,{8,11,32});rect(0,52,640,3,amiga?PINK:CYAN);text(16,12,"KNULLI GAME STORE",2,amiga?PINK:CYAN);text(16,34,t,1,WHITE);text(400,17,amiga?"AMIGA NEON":"C64 NEON",1,MINT);text(16,65,sub,1,MUTED);}
-void footer(){rect(0,446,640,34,{8,11,32});rect(0,446,640,2,amiga?PINK:CYAN);text(14,459,"D-PAD MOVE   B SELECT   A BACK",1,CYAN);text(500,459,"RETROBOX 0.7",1,MUTED);if(!notice.empty()&&notice!="SELECT A PLATFORM")text(14,434,clip(notice,94),1,MINT);}
+void footer(){rect(0,446,640,34,{8,11,32});rect(0,446,640,2,amiga?PINK:CYAN);text(14,459,"D-PAD MOVE   A SELECT   B BACK",1,CYAN);text(500,459,"RETROBOX 0.7",1,MUTED);if(!notice.empty()&&notice!="SELECT A PLATFORM")text(14,434,clip(notice,94),1,MINT);}
 std::vector<int> filteredGames(){
  std::vector<int> ids;
  for(int i=0;i<(int)games.size();i++){
@@ -136,14 +137,10 @@ void move(int dx,int dy){
 }
 int main(){
  if(!initSdl())return 2;
- if(!win)win=SDL_CreateWindow("KNULLI Game Store",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,640,480,SDL_WINDOW_SHOWN);
- ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);if(!ren)ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_SOFTWARE);if(!ren)return 3;
- SDL_RenderSetLogicalSize(ren,640,480);SDL_RenderSetIntegerScale(ren,SDL_TRUE);
- SDL_GameController*pad=nullptr;for(int i=0;i<SDL_NumJoysticks();i++)if(SDL_IsGameController(i)){pad=SDL_GameControllerOpen(i);if(pad)break;}
  draw();
  while(running){SDL_Event e;while(SDL_WaitEvent(&e)){if(e.type==SDL_QUIT){running=false;break;}
   if(e.type==SDL_KEYDOWN){switch(e.key.keysym.sym){case SDLK_ESCAPE:case SDLK_BACKSPACE:back();break;case SDLK_UP:move(0,-1);break;case SDLK_DOWN:move(0,1);break;case SDLK_LEFT:move(-1,0);break;case SDLK_RIGHT:move(1,0);break;case SDLK_RETURN:case SDLK_SPACE:choose();break;case SDLK_TAB:amiga=!amiga;break;default:break;}draw();}
-  if(e.type==SDL_CONTROLLERBUTTONDOWN){switch(e.cbutton.button){case SDL_CONTROLLER_BUTTON_DPAD_UP:move(0,-1);break;case SDL_CONTROLLER_BUTTON_DPAD_DOWN:move(0,1);break;case SDL_CONTROLLER_BUTTON_DPAD_LEFT:move(-1,0);break;case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:move(1,0);break;case SDL_CONTROLLER_BUTTON_B:choose();break;case SDL_CONTROLLER_BUTTON_A:back();break;case SDL_CONTROLLER_BUTTON_START:if(screen==0){screen=6;selected=0;}else if(screen==6||screen==7)back();else amiga=!amiga;break;default:break;}draw();}
+  if(e.type==SDL_CONTROLLERBUTTONDOWN){switch(e.cbutton.button){case SDL_CONTROLLER_BUTTON_DPAD_UP:move(0,-1);break;case SDL_CONTROLLER_BUTTON_DPAD_DOWN:move(0,1);break;case SDL_CONTROLLER_BUTTON_DPAD_LEFT:move(-1,0);break;case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:move(1,0);break;case SDL_CONTROLLER_BUTTON_A:choose();break;case SDL_CONTROLLER_BUTTON_B:back();break;case SDL_CONTROLLER_BUTTON_START:if(screen==0){screen=6;selected=0;}else if(screen==6||screen==7)back();else amiga=!amiga;break;default:break;}draw();}
  }}
  closeSdl();return 0;
 }
