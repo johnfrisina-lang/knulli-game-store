@@ -1,6 +1,8 @@
 name: Build KNULLI ARM64 candidate
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
     paths:
