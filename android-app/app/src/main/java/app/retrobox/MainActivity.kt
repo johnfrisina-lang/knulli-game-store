@@ -128,9 +128,9 @@ private fun LibraryScreen() {
         Text("YOUR KNULLI COLLECTION", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Baseline snapshot imported from the user's KNULLI exports dated 1 December 2026.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCard("2,547", "Unique titles")
-            StatCard("2,991", "Edition records")
-            StatCard("32", "Platforms")
+            StatCard("2,547", "Unique titles", Modifier.weight(1f))
+            StatCard("2,991", "Edition records", Modifier.weight(1f))
+            StatCard("32", "Platforms", Modifier.weight(1f))
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -143,8 +143,8 @@ private fun LibraryScreen() {
 }
 
 @Composable
-private fun StatCard(value: String, label: String) {
-    Card(modifier = Modifier.weight(1f)) {
+private fun StatCard(value: String, label: String, modifier: Modifier = Modifier) {
+    Card(modifier = modifier) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(label, style = MaterialTheme.typography.labelSmall)
