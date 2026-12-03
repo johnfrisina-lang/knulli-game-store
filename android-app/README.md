@@ -1,22 +1,22 @@
 # RetroBox for Android
 
-This is the Android-first direction for RetroBox. The existing KNULLI handheld application and related work remain in the repository unchanged; this app is being developed alongside them in `android-app/`.
+RetroBox is being developed as the single Android hub for game discovery, recommendations, collection management, downloads and wireless installation to KNULLI handhelds.
 
-## Product goal
+The Android app brings the Discover project's recommendation engine and the KNULLI game inventory into the same workflow as the downloader and SFTP installer.
 
-Use an Android phone as the game discovery, download, library-management and installation hub for KNULLI handhelds, starting with the Anbernic RG35XX H.
+## Current scaffold
 
-## Initial implementation
+- Native Kotlin + Jetpack Compose Android project.
+- Main sections: Collection, Discover, Find, Downloads, Install and Wishlist.
+- Ten starter recommendations from the existing Discover export, each with a platform and rationale.
+- Collection snapshot indicators based on the user's KNULLI exports: 2,547 unique title records, 2,991 edition/gamelist records and 32 platform identifiers (1 December 2026).
+- Initial Anbernic connection form.
 
-The first scaffold establishes a native Kotlin + Jetpack Compose Android project and the five primary destinations:
+The ten recommendations are a UI seed, not the complete recommendation catalogue. The full game list is not yet embedded in the APK. It must be imported from the complete exports and reconciled with a live KNULLI inventory scan; the live handheld becomes authoritative after connection.
 
-- Library
-- Discover
-- Downloads
-- Install
-- Wishlist
+## Product and integration specification
 
-The Install screen is currently a UI scaffold only. It does **not** connect to the handheld yet.
+See [DISCOVER_INTEGRATION.md](DISCOVER_INTEGRATION.md) for the complete Discover feature requirements, data provenance, recommendation rules, source/account requirements, install lifecycle and milestones.
 
 ## Transfer design
 
@@ -27,8 +27,8 @@ The planned device connection is SSH/SFTP over the local network:
 3. RetroBox authenticates using an explicitly configured credential or key.
 4. App verifies the remote KNULLI filesystem and ROM root before writing.
 5. User selects a game and confirms its platform/destination.
-6. RetroBox transfers to a temporary filename, verifies the transfer, then renames into place.
-7. App reports success/failure and refreshes the library.
+6. RetroBox transfers to a temporary filename/path, verifies the transfer, then renames into place.
+7. App re-reads the KNULLI gamelists and refreshes the Android Collection.
 
 No default password should be assumed or embedded. Credentials must be stored using Android Keystore-backed encryption. Host-key verification must be implemented; do not silently trust changed SSH host keys.
 
@@ -39,17 +39,9 @@ No default password should be assumed or embedded. Credentials must be stored us
 - Do not assume a ROM folder layout: detect and let the user confirm it.
 - Support pause/retry and interrupted-transfer recovery.
 - Keep downloads separate from installation until the user confirms the destination.
-- Only index or retrieve game files from sources the user is authorised to access.
-- Treat archives and disc images carefully; preserve multi-file game structures and provide platform-specific guidance.
-
-## Milestones
-
-1. Android project foundation and navigation (current scaffold).
-2. Secure SSH/SFTP connection and remote filesystem inspection.
-3. Safe file transfer, verification, retry and install queue.
-4. Game catalogue and legal source integrations.
-5. Metadata/artwork, wishlist and installed-library synchronisation.
+- Preserve multi-file and multi-disc game structures.
+- Only retrieve game files from sources the user is authorised to access.
 
 ## Build
 
-Open this directory in Android Studio. Use JDK 17 and a compatible Android Gradle Plugin 8.7.x installation. The project currently has no Gradle wrapper checked in.
+Open this directory in Android Studio. Use JDK 17 and a compatible Android Gradle Plugin 8.7.x installation. GitHub Actions validates the debug APK build.
