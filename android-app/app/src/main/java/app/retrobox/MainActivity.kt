@@ -228,7 +228,7 @@ private fun RecommendationCard(game: Recommendation, index: Int, expanded: Boole
                 Text(game.title, color = White, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(5.dp))
                 Text(game.platform, color = Cyan, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-                Text(game.ownership, color = Green, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
+                Text(game.ownership + if (game.score > 0) "  •  ${game.score}% MATCH" else "", color = Green, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
                 Spacer(Modifier.height(8.dp))
                 RetroActionButton(if (expanded) "CLOSE DETAILS" else "VIEW GAME", accent, onClick)
             }
@@ -240,7 +240,7 @@ private fun RecommendationCard(game: Recommendation, index: Int, expanded: Boole
 
 @Composable
 private fun GameDetailPanel(game: Recommendation) {
-    InfoPanel("GAME DETAILS  //  ${game.title.uppercase()}", "${game.platform}  •  ${game.ownership}\n\n${game.reason}\n\nArtwork, gameplay footage, catalogue availability and installation actions will be connected in later milestones.")
+    InfoPanel("GAME DETAILS  //  ${game.title.uppercase()}", "${game.platform}  •  ${game.ownership}  •  MATCH ${game.score}%\n\nWHY IT MATCHES\n${game.reason}\n\n${game.description.ifBlank { "No description in the imported metadata." }}\n\nArtwork and gameplay media will populate after live KNULLI media sync is implemented.")
 }
 
 @Composable
