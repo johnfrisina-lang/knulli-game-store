@@ -45,3 +45,11 @@ No default password should be assumed or embedded. Credentials must be stored us
 ## Build
 
 Open this directory in Android Studio. Use JDK 17 and a compatible Android Gradle Plugin 8.7.x installation. GitHub Actions validates the debug APK build.
+
+## Importing the existing collection
+
+The Collection screen now has an Android document picker for the exported `KNULLI_Unique_Games.csv` file. Select that CSV from Downloads or another file provider. RetroBox parses the exported title, platform, genre, rating, artwork/video availability and edition-count fields, then makes the imported records searchable from Find.
+
+The importer deliberately uses the deduplicated unique-games export (2,547 title records), not the 2,991 edition-level export. The edition-level file remains the source for later reconciliation and per-installation details. The CSV import is a baseline; a live handheld scan is still required to establish current installed status and play counts.
+
+The import is currently in-memory for the app session. Persistent Room storage, artwork/video retrieval and live SFTP reconciliation are subsequent milestones.
