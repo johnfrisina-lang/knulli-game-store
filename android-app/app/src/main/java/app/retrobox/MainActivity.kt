@@ -6,34 +6,38 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val Ink = Color(0xFF090B18)
+private val Panel = Color(0xFF111220)
+private val PanelRaised = Color(0xFF17182B)
+private val Cyan = Color(0xFF00EBFF)
+private val Magenta = Color(0xFFFF28BE)
+private val Purple = Color(0xFF8246FF)
+private val Yellow = Color(0xFFFFDC28)
+private val Green = Color(0xFF50FF8C)
+private val Muted = Color(0xFF9297B5)
+private val White = Color(0xFFF0F0FF)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,140 +47,242 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Section(val label: String) {
-    LIBRARY("Collection"), DISCOVER("Discover"), FIND("Find"),
-    DOWNLOADS("Downloads"), INSTALL("Install"), WISHLIST("Wishlist")
+    DISCOVER("DISCOVER"), FIND("FIND"), COLLECTION("COLLECTION"),
+    DOWNLOADS("DOWNLOADS"), INSTALL("DEVICE"), WISHLIST("WISHLIST")
 }
 
 private data class Recommendation(
-    val title: String,
-    val platform: String,
-    val reason: String,
-    val ownership: String = "In current KNULLI snapshot"
+    val title: String, val platform: String, val reason: String,
+    val ownership: String = "IN COLLECTION"
 )
 
 private data class InventoryGame(
-    val title: String,
-    val platforms: String,
-    val genres: String,
-    val rating: String,
-    val hasArtwork: Boolean,
-    val hasVideo: Boolean,
-    val editionCount: String
+    val title: String, val platforms: String, val genres: String, val rating: String,
+    val hasArtwork: Boolean, val hasVideo: Boolean, val editionCount: String
 )
 
 private val starterRecommendations = listOf(
-    Recommendation("Blade Runner", "ScummVM", "Story-rich sci-fi detective adventure; branching investigations and a strong atmosphere."),
-    Recommendation("Broken Sword: The Shadow of the Templars", "PlayStation", "A proper point-and-click mystery with memorable characters, globe-spanning locations and puzzle solving."),
-    Recommendation("Chrono Trigger", "SNES", "One of the strongest narrative RPGs in the collection, built around time travel and meaningful party journeys."),
-    Recommendation("EarthBound", "SNES", "An unusual, funny and heartfelt modern-world RPG with a distinctive story and characters."),
-    Recommendation("Terranigma", "SNES", "An unusual action-RPG with a large-scale story about the restoration of the world."),
-    Recommendation("Illusion of Gaia", "SNES", "A story-led action-RPG with historical locations, exploration and a strong sense of adventure."),
-    Recommendation("Radical Dreamers", "SNES", "A text-led narrative adventure and Chrono Trigger spin-off; a good change of pace if story is the priority."),
-    Recommendation("Clock Tower", "SNES", "A tense survival-horror adventure that leans on atmosphere, vulnerability and exploration."),
-    Recommendation("Metal Gear", "MSX", "An early stealth-action adventure with a surprisingly involved military conspiracy premise."),
-    Recommendation("Beneath a Steel Sky", "ScummVM", "A cyberpunk point-and-click adventure with a strong setting, social themes and classic puzzle design.")
+    Recommendation("Blade Runner", "SCUMMVM", "Story-rich sci-fi detective adventure, branching investigations and a distinctive atmosphere."),
+    Recommendation("Broken Sword: The Shadow of the Templars", "PLAYSTATION", "A classic point-and-click mystery with memorable characters and clever puzzles."),
+    Recommendation("Chrono Trigger", "SNES", "A landmark narrative RPG built around time travel and a memorable party."),
+    Recommendation("EarthBound", "SNES", "An unusual, funny and heartfelt RPG with a world unlike anything else."),
+    Recommendation("Terranigma", "SNES", "A remarkable action-RPG about exploration and the restoration of a world."),
+    Recommendation("Illusion of Gaia", "SNES", "Story-led action-RPG with historical locations and a strong sense of adventure."),
+    Recommendation("Radical Dreamers", "SNES", "A text-led narrative adventure and Chrono Trigger companion."),
+    Recommendation("Clock Tower", "SNES", "Atmospheric survival horror built around vulnerability and exploration."),
+    Recommendation("Metal Gear", "MSX", "An early stealth-action adventure with an involved military conspiracy."),
+    Recommendation("Beneath a Steel Sky", "SCUMMVM", "A cyberpunk point-and-click adventure with a compelling setting.")
 )
 
 @Composable
 private fun RetroBoxApp() {
     var selected by remember { mutableStateOf(Section.DISCOVER) }
     var inventory by remember { mutableStateOf(emptyList<InventoryGame>()) }
-    var importMessage by remember { mutableStateOf("Import your KNULLI_Unique_Games.csv export to load the full title list.") }
+    var importMessage by remember { mutableStateOf("IMPORT YOUR KNULLI UNIQUE-GAMES EXPORT TO LOAD YOUR FULL LIBRARY.") }
     val context = LocalContext.current
     val csvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) {
-            runCatching {
-                val csv = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                    ?: error("Could not open the selected file")
-                val parsed = parseInventoryCsv(csv)
-                require(parsed.isNotEmpty()) { "No game rows found. Select KNULLI_Unique_Games.csv." }
-                inventory = parsed
-                importMessage = "Imported ${parsed.size} title records from the selected CSV."
-            }.onFailure { error ->
-                importMessage = "Import failed: ${error.message ?: "unknown error"}"
-            }
-        }
+        if (uri != null) runCatching {
+            val csv = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                ?: error("Could not open selected file")
+            val parsed = parseInventoryCsv(csv)
+            require(parsed.isNotEmpty()) { "No game rows found. Select KNULLI_Unique_Games.csv." }
+            inventory = parsed
+            importMessage = "IMPORTED ${parsed.size} TITLE RECORDS."
+        }.onFailure { importMessage = "IMPORT FAILED: ${it.message ?: "UNKNOWN ERROR"}" }
     }
     val importAction = { csvPicker.launch(arrayOf("text/*", "text/csv", "application/vnd.ms-excel")) }
 
-    MaterialTheme {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+    MaterialTheme(colorScheme = darkColorScheme(
+        background = Ink, surface = Panel, surfaceVariant = PanelRaised,
+        primary = Cyan, secondary = Magenta, tertiary = Yellow,
+        onBackground = White, onSurface = White, onSurfaceVariant = Muted
+    ), typography = Typography(
+        headlineLarge = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black),
+        titleLarge = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
+        titleMedium = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
+        labelLarge = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+    )) {
+        Column(Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding()) {
+            HeaderBar()
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Text("RETROBOX", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black)
-                Text("Discover it. Get it. Play it.", style = MaterialTheme.typography.bodyMedium)
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Section.entries.forEach { section ->
-                        Button(onClick = { selected = section }) { Text(section.label) }
-                    }
-                }
-                when (selected) {
-                    Section.LIBRARY -> LibraryScreen(inventory, importMessage, importAction)
-                    Section.DISCOVER -> DiscoverScreen()
-                    Section.FIND -> FindScreen(inventory)
-                    Section.DOWNLOADS -> PlaceholderScreen("Downloads", "Your download queue, source links, file checks and transfer history will appear here.")
-                    Section.INSTALL -> InstallScreen()
-                    Section.WISHLIST -> PlaceholderScreen("Wishlist", "Save games here. RetroBox will track whether each is installed, freely available or paid.")
+                Section.entries.forEach { section ->
+                    RetroTab(section.label, selected == section, { selected = section })
                 }
             }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (selected) {
+                    Section.DISCOVER -> DiscoverScreen()
+                    Section.FIND -> FindScreen(inventory)
+                    Section.COLLECTION -> LibraryScreen(inventory, importMessage, importAction)
+                    Section.DOWNLOADS -> PlaceholderScreen("DOWNLOAD QUEUE", "DOWNLOADS, FILE CHECKS AND TRANSFER HISTORY WILL LIVE HERE.")
+                    Section.INSTALL -> InstallScreen()
+                    Section.WISHLIST -> PlaceholderScreen("YOUR WISHLIST", "SAVED GAMES, SOURCE AVAILABILITY AND INSTALLED STATUS WILL APPEAR HERE.")
+                }
+            }
+            FooterBar()
         }
+    }
+}
+
+@Composable
+private fun HeaderBar() {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("RETRO", color = Cyan, fontSize = 23.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+            Text("BOX", color = Magenta, fontSize = 23.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+            Spacer(Modifier.weight(1f))
+            Text("GAME DISCOVERY SYSTEM", color = Muted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Cyan.copy(alpha = .65f)))
+        Text("DISCOVER IT. GET IT. PLAY IT.", color = Yellow, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 7.dp))
+    }
+}
+
+@Composable
+private fun RetroTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick, color = if (selected) Color(0xFF19344A) else Panel,
+        shape = RoundedCornerShape(3.dp),
+        modifier = Modifier.border(1.dp, if (selected) Yellow else Color(0xFF34364F), RoundedCornerShape(3.dp))
+    ) {
+        Text(label, modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            color = if (selected) Yellow else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+    }
+}
+
+@Composable
+private fun FooterBar() {
+    Column(Modifier.fillMaxWidth().background(Color(0xFF0D1020)).padding(horizontal = 14.dp, vertical = 9.dp)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Purple.copy(alpha = .7f)))
+        Spacer(Modifier.height(6.dp))
+        Text("RETROBOX  //  ANDROID COMPANION  //  KNULLI", color = Muted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+    }
+}
+
+@Composable
+private fun ScreenHeading(kicker: String, title: String, subtitle: String? = null) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        Text(kicker, color = Cyan, fontSize = 9.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+        Text(title, color = White, fontSize = 19.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+        if (subtitle != null) Text(subtitle, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
     }
 }
 
 @Composable
 private fun DiscoverScreen() {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Text("PICKED FOR YOUR LIBRARY", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("Recommendations balance game quality, your interest in strong stories and your existing collection.")
-            Text("Starter set · 10 recommendations", style = MaterialTheme.typography.labelMedium)
-        }
-        items(starterRecommendations) { game ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(game.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(game.platform + "  ·  " + game.ownership, style = MaterialTheme.typography.labelMedium)
-                    Text(game.reason, style = MaterialTheme.typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { }) { Text("Details") }
-                        Button(onClick = { }) { Text("Wishlist") }
-                    }
-                }
+    var view by remember { mutableStateOf("FOR YOU") }
+    var selectedGame by remember { mutableStateOf<Recommendation?>(null) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp)) {
+        ScreenHeading("DISCOVER / RECOMMENDATIONS", "PICKED FOR YOUR LIBRARY",
+            "Ranked using game quality and your interest in strong stories, sci-fi and adventure.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("FOR YOU", "BROWSE A-Z", "MY TASTE").forEachIndexed { i, label ->
+                RetroTab(label, view == label) { view = label }
             }
         }
-        item { Text("Grim Fandango is excluded from unplayed recommendations because it is already marked as played.") }
+        Spacer(Modifier.height(12.dp))
+        if (view == "MY TASTE") {
+            TastePanel()
+        } else if (view == "BROWSE A-Z") {
+            InfoPanel("BROWSE YOUR LIBRARY", "Import your KNULLI game list in COLLECTION to browse all installed titles alphabetically.")
+        } else {
+            Text("STARTER SET  //  10 RECOMMENDATIONS", color = Yellow, fontSize = 9.sp, fontFamily = FontFamily.Monospace,
+                modifier = Modifier.padding(bottom = 9.dp))
+            starterRecommendations.forEachIndexed { index, game ->
+                RecommendationCard(game, index, selectedGame == game, { selectedGame = if (selectedGame == game) null else game })
+            }
+            Text("GRIM FANDANGO IS EXCLUDED FROM UNPLAYED RECOMMENDATIONS — ALREADY PLAYED.", color = Muted, fontSize = 9.sp,
+                fontFamily = FontFamily.Monospace, modifier = Modifier.padding(vertical = 12.dp))
+        }
+        if (selectedGame != null) GameDetailPanel(selectedGame!!)
     }
 }
 
 @Composable
-private fun LibraryScreen(games: List<InventoryGame>, importMessage: String, onImport: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("YOUR KNULLI COLLECTION", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("Baseline export dated 1 December 2026. Import the unique-games CSV to browse and search all records.")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCard(if (games.isEmpty()) "2,547" else games.size.toString(), "Unique titles", Modifier.weight(1f))
-            StatCard("2,991", "Edition records", Modifier.weight(1f))
-            StatCard("32", "Platforms", Modifier.weight(1f))
-        }
-        Button(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Import KNULLI game list (CSV)") }
-        Text(importMessage, style = MaterialTheme.typography.bodySmall)
-        if (games.isNotEmpty()) {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(games) { game -> InventoryCard(game) }
-            }
-        } else {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Live device sync", fontWeight = FontWeight.Bold)
-                    Text("After CSV import, a live KNULLI scan will reconcile the list and refresh installed status and play history.")
+private fun RecommendationCard(game: Recommendation, index: Int, expanded: Boolean, onClick: () -> Unit) {
+    val accent = when (index % 3) { 0 -> Cyan; 1 -> Magenta; else -> Purple }
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)
+        .clip(RoundedCornerShape(3.dp)).background(Panel)
+        .border(1.dp, if (expanded) Yellow else accent.copy(alpha = .75f), RoundedCornerShape(3.dp))
+        .padding(11.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Box(Modifier.width(94.dp).height(112.dp).background(Color(0xFF171A31)).border(1.dp, accent.copy(alpha = .7f)),
+                contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("R", color = accent, fontSize = 34.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                    Text("NO ART", color = Muted, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
                 }
             }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text("#${(index + 1).toString().padStart(2, '0')}  //  MATCH", color = Yellow, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                Text(game.title, color = White, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(5.dp))
+                Text(game.platform, color = Cyan, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                Text(game.ownership, color = Green, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
+                Spacer(Modifier.height(8.dp))
+                RetroActionButton(if (expanded) "CLOSE DETAILS" else "VIEW GAME", accent, onClick)
+            }
         }
+        Spacer(Modifier.height(8.dp))
+        Text(game.reason, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+    }
+}
+
+@Composable
+private fun GameDetailPanel(game: Recommendation) {
+    InfoPanel("GAME DETAILS  //  ${game.title.uppercase()}", "${game.platform}  •  ${game.ownership}\n\n${game.reason}\n\nArtwork, gameplay footage, catalogue availability and installation actions will be connected in later milestones.")
+}
+
+@Composable
+private fun TastePanel() {
+    val labels = listOf("ADVENTURE", "STORY / NARRATIVE", "PUZZLE / MYSTERY", "SCI-FI / SPECULATIVE", "CLASSIC / RETRO")
+    val values = listOf(78, 64, 52, 82, 70)
+    val accents = listOf(Cyan, Magenta, Purple, Green, Yellow)
+    labels.forEachIndexed { i, label ->
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Row { Text(label, color = accents[i], fontSize = 10.sp, fontFamily = FontFamily.Monospace); Spacer(Modifier.weight(1f)); Text("${values[i]}%", color = accents[i], fontSize = 10.sp) }
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.fillMaxWidth().height(12.dp).background(Color(0xFF25263A)).border(1.dp, accents[i].copy(alpha = .7f))) {
+                Box(Modifier.fillMaxWidth(values[i] / 100f).fillMaxHeight().background(accents[i]))
+            }
+        }
+    }
+    Text("TASTE CONTROLS ARE A VISUAL PREVIEW; EDITABLE PROFILE AND PERSISTENCE ARE NOT CONNECTED YET.", color = Muted, fontSize = 9.sp)
+}
+
+@Composable
+private fun LibraryScreen(games: List<InventoryGame>, importMessage: String, onImport: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
+        ScreenHeading("COLLECTION / KNULLI", "YOUR GAME LIBRARY", "Your handheld remains the source of truth once live sync is connected.")
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            StatCard("2,547", "UNIQUE TITLES", Cyan, Modifier.weight(1f))
+            StatCard("2,991", "EDITIONS", Magenta, Modifier.weight(1f))
+            StatCard("32", "PLATFORMS", Purple, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(10.dp))
+        RetroActionButton("IMPORT KNULLI GAME LIST (CSV)", Cyan, onImport)
+        Text(importMessage, color = Yellow, fontSize = 9.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(vertical = 8.dp))
+        if (games.isEmpty()) {
+            InfoPanel("LIVE DEVICE SYNC", "Connect your Anbernic to scan its gamelists and reconcile installed games, artwork and play history. CSV import is a fallback for now.")
+        } else {
+            Text("${games.size} TITLE RECORDS LOADED", color = Green, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(games) { InventoryCard(it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatCard(value: String, label: String, accent: Color, modifier: Modifier = Modifier) {
+    Column(modifier.background(Panel).border(1.dp, accent.copy(alpha = .7f)).padding(8.dp)) {
+        Text(value, color = accent, fontSize = 18.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+        Text(label, color = Muted, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
     }
 }
 
@@ -184,54 +290,34 @@ private fun LibraryScreen(games: List<InventoryGame>, importMessage: String, onI
 private fun FindScreen(games: List<InventoryGame>) {
     var query by remember { mutableStateOf("") }
     val matches = remember(query, games) {
-        if (query.isBlank()) emptyList()
-        else games.filter {
-            it.title.contains(query, ignoreCase = true) ||
-                it.platforms.contains(query, ignoreCase = true) ||
-                it.genres.contains(query, ignoreCase = true)
+        if (query.isBlank()) emptyList() else games.filter {
+            it.title.contains(query, true) || it.platforms.contains(query, true) || it.genres.contains(query, true)
         }.take(100)
     }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("FIND A GAME", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Game title, platform or genre") },
-            singleLine = true
-        )
-        if (games.isEmpty()) {
-            Text("Import KNULLI_Unique_Games.csv in Collection first. External catalogue search will be added separately.")
-        } else if (query.isBlank()) {
-            Text("${games.size} titles loaded. Search across title, platform and genre.")
-        } else {
-            Text("${matches.size} matches shown (maximum 100).")
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(matches) { game -> InventoryCard(game) }
-            }
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
+        ScreenHeading("CATALOGUE / SEARCH", "FIND A GAME", "Search your imported collection. Online catalogue search is a later milestone.")
+        OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("TITLE, PLATFORM OR GENRE") }, singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan, unfocusedBorderColor = Muted,
+                focusedTextColor = White, unfocusedTextColor = White, focusedLabelColor = Cyan, unfocusedLabelColor = Muted))
+        Spacer(Modifier.height(10.dp))
+        if (games.isEmpty()) InfoPanel("NO CATALOGUE IMPORTED", "Import KNULLI_Unique_Games.csv from the COLLECTION section to search your local game list.")
+        else if (query.isBlank()) Text("${games.size} TITLES LOADED. ENTER A SEARCH TERM.", color = Muted, fontSize = 10.sp)
+        else {
+            Text("${matches.size} MATCHES", color = Yellow, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(matches) { InventoryCard(it) } }
         }
     }
 }
 
 @Composable
 private fun InventoryCard(game: InventoryGame) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(game.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Text(game.platforms, style = MaterialTheme.typography.labelMedium)
-            if (game.genres.isNotBlank()) Text(game.genres, style = MaterialTheme.typography.bodySmall)
-            Text("Editions: ${game.editionCount} · Rating: ${game.rating.ifBlank { "Not rated" }} · Artwork: ${if (game.hasArtwork) "Yes" else "No"} · Video: ${if (game.hasVideo) "Yes" else "No"}", style = MaterialTheme.typography.labelSmall)
-        }
-    }
-}
-
-@Composable
-private fun StatCard(value: String, label: String, modifier: Modifier = Modifier) {
-    Card(modifier = modifier) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(label, style = MaterialTheme.typography.labelSmall)
-        }
+    Column(Modifier.fillMaxWidth().background(Panel).border(1.dp, Purple.copy(alpha = .6f)).padding(10.dp)) {
+        Text(game.title, color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(game.platforms.uppercase(), color = Cyan, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+        if (game.genres.isNotBlank()) Text(game.genres, color = Muted, fontSize = 10.sp)
+        Text("EDITIONS ${game.editionCount}  •  RATING ${game.rating.ifBlank { "N/A" }}  •  ART ${if (game.hasArtwork) "YES" else "NO"}  •  VIDEO ${if (game.hasVideo) "YES" else "NO"}",
+            color = Muted, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
     }
 }
 
@@ -239,33 +325,50 @@ private fun StatCard(value: String, label: String, modifier: Modifier = Modifier
 private fun InstallScreen() {
     var host by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("root") }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("CONNECT TO YOUR ANBERNIC", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("Connect your phone and RG35XX H to the same Wi-Fi network. Enable SSH in KNULLI Services, then enter the device address.")
-        OutlinedTextField(value = host, onValueChange = { host = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Anbernic IP address") }, placeholder = { Text("e.g. 192.168.1.42") }, singleLine = true)
-        OutlinedTextField(value = username, onValueChange = { username = it }, modifier = Modifier.fillMaxWidth(), label = { Text("SSH username") }, singleLine = true)
-        Button(onClick = { }, enabled = host.isNotBlank()) { Text("Connect to Anbernic") }
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Connection status", fontWeight = FontWeight.Bold)
-                Text("Not connected")
-                Text("SFTP, host-key verification and secure credential storage remain to be implemented.")
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text("INSTALL QUEUE", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("No games queued.")
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp)) {
+        ScreenHeading("DEVICE / WIRELESS LINK", "CONNECT YOUR ANBERNIC", "Phone and RG35XX H must be on the same Wi-Fi network. Enable SSH in KNULLI Services.")
+        RetroField(host, { host = it }, "ANBERNIC IP ADDRESS", "192.168.1.42")
+        RetroField(username, { username = it }, "SSH USERNAME", "root")
+        RetroActionButton("CONNECT TO DEVICE", Cyan, {}, enabled = host.isNotBlank())
+        Spacer(Modifier.height(12.dp))
+        InfoPanel("CONNECTION STATUS", "NOT CONNECTED\n\nSSH/SFTP, host-key verification and secure credential storage are not implemented yet.")
+        Spacer(Modifier.height(12.dp))
+        InfoPanel("INSTALL QUEUE", "NO GAMES QUEUED.")
+    }
+}
+
+@Composable
+private fun RetroField(value: String, onValueChange: (String) -> Unit, label: String, placeholder: String) {
+    OutlinedTextField(value, onValueChange, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        label = { Text(label, fontSize = 9.sp, fontFamily = FontFamily.Monospace) },
+        placeholder = { Text(placeholder, color = Muted) }, singleLine = true,
+        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan, unfocusedBorderColor = Muted,
+            focusedTextColor = White, unfocusedTextColor = White, focusedLabelColor = Cyan, unfocusedLabelColor = Muted))
+}
+
+@Composable
+private fun RetroActionButton(label: String, accent: Color, onClick: () -> Unit, enabled: Boolean = true) {
+    Surface(onClick = onClick, enabled = enabled, color = if (enabled) Color(0xFF18283A) else Panel,
+        shape = RoundedCornerShape(2.dp), modifier = Modifier.border(1.dp, accent.copy(alpha = if (enabled) 1f else .3f), RoundedCornerShape(2.dp))) {
+        Text(label, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            color = if (enabled) accent else Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+    }
+}
+
+@Composable
+private fun InfoPanel(title: String, body: String) {
+    Column(Modifier.fillMaxWidth().background(Panel).border(1.dp, Purple.copy(alpha = .7f)).padding(14.dp)) {
+        Text(title, color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        Spacer(Modifier.height(7.dp))
+        Text(body, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
     }
 }
 
 @Composable
 private fun PlaceholderScreen(title: String, description: String) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(description)
-            Text("Planned for a later milestone", style = MaterialTheme.typography.labelMedium)
-        }
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
+        ScreenHeading("RETROBOX / LIBRARY SERVICES", title)
+        InfoPanel(title, description)
     }
 }
 
@@ -274,23 +377,16 @@ private fun parseInventoryCsv(csv: String): List<InventoryGame> {
     if (rows.isEmpty()) return emptyList()
     val header = rows.first().map { it.trim().removePrefix("\uFEFF") }
     fun index(name: String) = header.indexOf(name)
-    val titleIndex = index("GameTitle")
-    require(titleIndex >= 0) { "Missing GameTitle column" }
+    require(index("GameTitle") >= 0) { "Missing GameTitle column" }
     fun value(row: List<String>, column: String): String {
         val i = index(column)
         return if (i >= 0 && i < row.size) row[i].trim() else ""
     }
     return rows.drop(1).mapNotNull { row ->
         val title = value(row, "GameTitle")
-        if (title.isBlank()) null else InventoryGame(
-            title = title,
-            platforms = value(row, "Platforms"),
-            genres = value(row, "Genres"),
-            rating = value(row, "Ratings"),
-            hasArtwork = value(row, "HasArtwork").equals("true", true),
-            hasVideo = value(row, "HasVideo").equals("true", true),
-            editionCount = value(row, "EditionCount").ifBlank { "1" }
-        )
+        if (title.isBlank()) null else InventoryGame(title, value(row, "Platforms"), value(row, "Genres"),
+            value(row, "Ratings"), value(row, "HasArtwork").equals("true", true),
+            value(row, "HasVideo").equals("true", true), value(row, "EditionCount").ifBlank { "1" })
     }
 }
 
@@ -308,8 +404,7 @@ private fun parseCsvRows(input: String): List<List<String>> {
             c == ',' && !quoted -> { row.add(field.toString()); field.setLength(0) }
             (c == '\n' || c == '\r') && !quoted -> {
                 if (c == '\r' && i + 1 < input.length && input[i + 1] == '\n') i++
-                row.add(field.toString())
-                field.setLength(0)
+                row.add(field.toString()); field.setLength(0)
                 if (row.any { it.isNotBlank() }) rows.add(row)
                 row = mutableListOf()
             }
