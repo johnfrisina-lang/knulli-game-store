@@ -53,12 +53,13 @@ private enum class Section(val label: String) {
 
 private data class Recommendation(
     val title: String, val platform: String, val reason: String,
-    val ownership: String = "IN COLLECTION"
+    val ownership: String = "IN COLLECTION", val description: String = "", val score: Int = 0
 )
 
 private data class InventoryGame(
     val title: String, val platforms: String, val genres: String, val rating: String,
-    val hasArtwork: Boolean, val hasVideo: Boolean, val editionCount: String
+    val hasArtwork: Boolean, val hasVideo: Boolean, val editionCount: String,
+    val description: String = "", val releaseDate: String = "", val ratingScore: Float = 0f
 )
 
 private val starterRecommendations = listOf(
@@ -114,7 +115,7 @@ private fun RetroBoxApp() {
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (selected) {
-                    Section.DISCOVER -> DiscoverScreen()
+                    Section.DISCOVER -> DiscoverScreen(inventory)
                     Section.FIND -> FindScreen(inventory)
                     Section.COLLECTION -> LibraryScreen(inventory, importMessage, importAction)
                     Section.DOWNLOADS -> PlaceholderScreen("DOWNLOAD QUEUE", "DOWNLOADS, FILE CHECKS AND TRANSFER HISTORY WILL LIVE HERE.")
@@ -173,7 +174,7 @@ private fun ScreenHeading(kicker: String, title: String, subtitle: String? = nul
 }
 
 @Composable
-private fun DiscoverScreen() {
+private fun DiscoverScreen(inventory: List<InventoryGame>) {
     var view by remember { mutableStateOf("FOR YOU") }
     var selectedGame by remember { mutableStateOf<Recommendation?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp)) {
@@ -192,9 +193,13 @@ private fun DiscoverScreen() {
         } else {
             Text("STARTER SET  //  10 RECOMMENDATIONS", color = Yellow, fontSize = 9.sp, fontFamily = FontFamily.Monospace,
                 modifier = Modifier.padding(bottom = 9.dp))
-            starterRecommendations.forEachIndexed { index, game ->
+            val ranked = remember(inventory) { rankRecommendations(inventory) }
+            val cards = if (ranked.isNotEmpty()) ranked else starterRecommendations
+            cards.take(60).forEachIndexed { index, game ->
                 RecommendationCard(game, index, selectedGame == game, { selectedGame = if (selectedGame == game) null else game })
             }
+            if (ranked.isEmpty()) Text("IMPORT YOUR UNIQUE-GAMES CSV TO PERSONALISE THESE PICKS FROM YOUR FULL LIBRARY.",
+                color = Yellow, fontSize = 9.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(vertical = 8.dp))
             Text("GRIM FANDANGO IS EXCLUDED FROM UNPLAYED RECOMMENDATIONS — ALREADY PLAYED.", color = Muted, fontSize = 9.sp,
                 fontFamily = FontFamily.Monospace, modifier = Modifier.padding(vertical = 12.dp))
         }
@@ -372,6 +377,44 @@ private fun PlaceholderScreen(title: String, description: String) {
     }
 }
 
+private val tasteTerms = listOf(
+    listOf("adventure", "quest", "exploration", "role-playing", "role playing", "rpg", "metroidvania", "point-and-click", "point and click"),
+    listOf("story", "narrative", "visual novel", "interactive fiction", "dialogue", "character-driven", "plot", "cinematic", "story-rich"),
+    listOf("puzzle", "mystery", "detective", "investigation", "logic", "riddle", "brain teaser", "escape room", "hidden object"),
+    listOf("sci-fi", "sci fi", "science fiction", "space", "cyberpunk", "futuristic", "alien", "robot", "mecha", "time travel", "post-apocalyptic", "future"),
+    listOf("classic", "retro", "arcade", "8-bit", "16-bit", "coin-op", "coin op", "old-school", "old school")
+)
+private val tasteNames = listOf("ADVENTURE", "STORY / NARRATIVE", "PUZZLE / MYSTERY", "SCI-FI", "CLASSIC / RETRO")
+private val tasteWeights = listOf(78f, 64f, 52f, 82f, 70f)
+
+private fun rankRecommendations(games: List<InventoryGame>): List<Recommendation> =
+    games.mapNotNull { game ->
+        val title = game.title.lowercase()
+        if (title == "grim fandango") return@mapNotNull null
+        val genre = game.genres.lowercase()
+        val desc = game.description.lowercase()
+        val fits = tasteTerms.map { terms ->
+            val gh = terms.count { genre.contains(it) }
+            val dh = terms.count { desc.contains(it) }
+            val nh = terms.count { title.contains(it) }
+            var fit = if (gh > 0) .78f + minOf(.16f, .05f * (gh - 1)) else 0f
+            fit = maxOf(fit, minOf(.62f, .25f * dh))
+            maxOf(fit, minOf(.45f, .22f * nh))
+        }.toMutableList()
+        val year = game.releaseDate.take(4).toIntOrNull() ?: 0
+        if (year in 1..1999) fits[4] = maxOf(fits[4], .95f)
+        else if (year in 2000..2009) fits[4] = maxOf(fits[4], .58f)
+        val total = tasteWeights.sum().coerceAtLeast(1f)
+        val fitScore = fits.indices.sumOf { (tasteWeights[it] * fits[it]).toDouble() }.toFloat() / total
+        val rating = (game.ratingScore / 100f).coerceIn(0f, 1f)
+        val score = (82f * fitScore + 18f * rating).coerceIn(0f, 100f)
+        if (score < 18f || fitScore < .12f) return@mapNotNull null
+        val reason = fits.indices.sortedByDescending { fits[it] * tasteWeights[it] }
+            .filter { fits[it] * tasteWeights[it] >= 8f }.take(2).joinToString(" + ") { tasteNames[it] }
+            .ifBlank { "MATCHES YOUR PROFILE" }
+        Recommendation(game.title, game.platforms.uppercase(), reason, "IN COLLECTION", game.description, score.toInt())
+    }.sortedByDescending { it.score }
+
 private fun parseInventoryCsv(csv: String): List<InventoryGame> {
     val rows = parseCsvRows(csv)
     if (rows.isEmpty()) return emptyList()
@@ -386,7 +429,8 @@ private fun parseInventoryCsv(csv: String): List<InventoryGame> {
         val title = value(row, "GameTitle")
         if (title.isBlank()) null else InventoryGame(title, value(row, "Platforms"), value(row, "Genres"),
             value(row, "Ratings"), value(row, "HasArtwork").equals("true", true),
-            value(row, "HasVideo").equals("true", true), value(row, "EditionCount").ifBlank { "1" })
+            value(row, "HasVideo").equals("true", true), value(row, "EditionCount").ifBlank { "1" },
+            value(row, "Descriptions"), value(row, "ReleaseDates"), value(row, "Ratings").toFloatOrNull() ?: 0f)
     }
 }
 
