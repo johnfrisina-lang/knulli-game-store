@@ -22,3 +22,7 @@ A push to `main` triggers GitHub Actions workflow **Build KNULLI ARM64 candidate
 This is an AArch64 build candidate, not a KNULLI Scarab-certified executable. It may need rebuilding against the exact KNULLI toolchain/sysroot if the device's SDL2/glibc ABI differs.
 
 See [BUILDING.md](BUILDING.md) and [docs/DEVICE_TEST.md](docs/DEVICE_TEST.md).
+
+## Android RetroBox APK
+
+The `android-retrobox` branch includes a GitHub Actions workflow that builds the Android debug APK and publishes it as the `retrobox-debug-apk` artifact (14-day retention). Open the Actions run and download the artifact from its Artifacts section.
