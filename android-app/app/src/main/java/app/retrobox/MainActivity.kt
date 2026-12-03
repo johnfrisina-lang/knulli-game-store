@@ -177,6 +177,7 @@ private fun ScreenHeading(kicker: String, title: String, subtitle: String? = nul
 private fun DiscoverScreen(inventory: List<InventoryGame>) {
     var view by remember { mutableStateOf("FOR YOU") }
     var selectedGame by remember { mutableStateOf<Recommendation?>(null) }
+    var weights by remember { mutableStateOf(tasteWeights) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp)) {
         ScreenHeading("DISCOVER / RECOMMENDATIONS", "PICKED FOR YOUR LIBRARY",
             "Ranked using game quality and your interest in strong stories, sci-fi and adventure.")
@@ -187,23 +188,27 @@ private fun DiscoverScreen(inventory: List<InventoryGame>) {
         }
         Spacer(Modifier.height(12.dp))
         if (view == "MY TASTE") {
-            TastePanel()
+            TastePanel(weights = weights, onWeightsChange = { weights = it })
         } else if (view == "BROWSE A-Z") {
             InfoPanel("BROWSE YOUR LIBRARY", "Import your KNULLI game list in COLLECTION to browse all installed titles alphabetically.")
         } else {
             Text("STARTER SET  //  10 RECOMMENDATIONS", color = Yellow, fontSize = 9.sp, fontFamily = FontFamily.Monospace,
                 modifier = Modifier.padding(bottom = 9.dp))
-            val ranked = remember(inventory) { rankRecommendations(inventory) }
+            val ranked = remember(inventory, weights) { rankRecommendations(inventory, weights) }
             val cards = if (ranked.isNotEmpty()) ranked else starterRecommendations
             cards.take(60).forEachIndexed { index, game ->
                 RecommendationCard(game, index, selectedGame == game, { selectedGame = if (selectedGame == game) null else game })
+                if (selectedGame == game) {
+                    Spacer(Modifier.height(2.dp))
+                    GameDetailPanel(game)
+                    Spacer(Modifier.height(12.dp))
+                }
             }
             if (ranked.isEmpty()) Text("IMPORT YOUR UNIQUE-GAMES CSV TO PERSONALISE THESE PICKS FROM YOUR FULL LIBRARY.",
                 color = Yellow, fontSize = 9.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(vertical = 8.dp))
             Text("GRIM FANDANGO IS EXCLUDED FROM UNPLAYED RECOMMENDATIONS — ALREADY PLAYED.", color = Muted, fontSize = 9.sp,
                 fontFamily = FontFamily.Monospace, modifier = Modifier.padding(vertical = 12.dp))
         }
-        if (selectedGame != null) GameDetailPanel(selectedGame!!)
     }
 }
 
@@ -244,20 +249,33 @@ private fun GameDetailPanel(game: Recommendation) {
 }
 
 @Composable
-private fun TastePanel() {
+private fun TastePanel(weights: List<Float>, onWeightsChange: (List<Float>) -> Unit) {
     val labels = listOf("ADVENTURE", "STORY / NARRATIVE", "PUZZLE / MYSTERY", "SCI-FI / SPECULATIVE", "CLASSIC / RETRO")
-    val values = listOf(78, 64, 52, 82, 70)
     val accents = listOf(Cyan, Magenta, Purple, Green, Yellow)
+    Text("ADJUST WHAT MATTERS TO YOU. CHANGES RE-RANK THE RECOMMENDATIONS.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
     labels.forEachIndexed { i, label ->
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-            Row { Text(label, color = accents[i], fontSize = 10.sp, fontFamily = FontFamily.Monospace); Spacer(Modifier.weight(1f)); Text("${values[i]}%", color = accents[i], fontSize = 10.sp) }
-            Spacer(Modifier.height(6.dp))
-            Box(Modifier.fillMaxWidth().height(12.dp).background(Color(0xFF25263A)).border(1.dp, accents[i].copy(alpha = .7f))) {
-                Box(Modifier.fillMaxWidth(values[i] / 100f).fillMaxHeight().background(accents[i]))
+        Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, color = accents[i], fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                Spacer(Modifier.weight(1f))
+                Text("${weights[i].toInt()}%", color = accents[i], fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
+            Slider(
+                value = weights[i],
+                onValueChange = { value -> onWeightsChange(weights.toMutableList().also { it[i] = value }) },
+                valueRange = 0f..100f,
+                modifier = Modifier.fillMaxWidth(),
+                colors = SliderDefaults.colors(
+                    thumbColor = accents[i],
+                    activeTrackColor = accents[i],
+                    inactiveTrackColor = Color(0xFF34364F),
+                    activeTickColor = Ink,
+                    inactiveTickColor = Muted
+                )
+            )
         }
     }
-    Text("TASTE CONTROLS ARE A VISUAL PREVIEW; EDITABLE PROFILE AND PERSISTENCE ARE NOT CONNECTED YET.", color = Muted, fontSize = 9.sp)
+    Text("YOUR SETTINGS APPLY IMMEDIATELY. SAVING THEM BETWEEN APP SESSIONS WILL COME WITH PROFILE STORAGE.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
 }
 
 @Composable
@@ -387,7 +405,7 @@ private val tasteTerms = listOf(
 private val tasteNames = listOf("ADVENTURE", "STORY / NARRATIVE", "PUZZLE / MYSTERY", "SCI-FI", "CLASSIC / RETRO")
 private val tasteWeights = listOf(78f, 64f, 52f, 82f, 70f)
 
-private fun rankRecommendations(games: List<InventoryGame>): List<Recommendation> =
+private fun rankRecommendations(games: List<InventoryGame>, weights: List<Float> = tasteWeights): List<Recommendation> =
     games.mapNotNull { game ->
         val title = game.title.lowercase()
         if (title == "grim fandango") return@mapNotNull null
@@ -404,13 +422,14 @@ private fun rankRecommendations(games: List<InventoryGame>): List<Recommendation
         val year = game.releaseDate.take(4).toIntOrNull() ?: 0
         if (year in 1..1999) fits[4] = maxOf(fits[4], .95f)
         else if (year in 2000..2009) fits[4] = maxOf(fits[4], .58f)
-        val total = tasteWeights.sum().coerceAtLeast(1f)
-        val fitScore = fits.indices.sumOf { (tasteWeights[it] * fits[it]).toDouble() }.toFloat() / total
+        val activeWeights = weights.map { it.coerceIn(0f, 100f) }
+        val total = activeWeights.sum().coerceAtLeast(1f)
+        val fitScore = fits.indices.sumOf { (activeWeights[it] * fits[it]).toDouble() }.toFloat() / total
         val rating = (game.ratingScore / 100f).coerceIn(0f, 1f)
         val score = (82f * fitScore + 18f * rating).coerceIn(0f, 100f)
         if (score < 18f || fitScore < .12f) return@mapNotNull null
-        val reason = fits.indices.sortedByDescending { fits[it] * tasteWeights[it] }
-            .filter { fits[it] * tasteWeights[it] >= 8f }.take(2).joinToString(" + ") { tasteNames[it] }
+        val reason = fits.indices.sortedByDescending { fits[it] * activeWeights[it] }
+            .filter { fits[it] * activeWeights[it] >= 8f }.take(2).joinToString(" + ") { tasteNames[it] }
             .ifBlank { "MATCHES YOUR PROFILE" }
         Recommendation(game.title, game.platforms.uppercase(), reason, "IN COLLECTION", game.description, score.toInt())
     }.sortedByDescending { it.score }
