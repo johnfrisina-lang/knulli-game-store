@@ -38,5 +38,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("eu.agno3.jcifs:jcifs-ng:2.1.9")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
