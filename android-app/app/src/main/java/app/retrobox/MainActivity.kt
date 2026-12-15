@@ -83,6 +83,7 @@ private val starterRecommendations = listOf(
 @Composable
 private fun RetroBoxApp() {
     var selected by remember { mutableStateOf(Section.DISCOVER) }
+    var showCollection by remember { mutableStateOf(false) }
     var inventory by remember { mutableStateOf(emptyList<InventoryGame>()) }
     var importMessage by remember { mutableStateOf("IMPORT A CSV OR SYNC DIRECTLY FROM YOUR ANBERNIC.") }
     var deviceSyncBusy by remember { mutableStateOf(false) }
@@ -141,7 +142,7 @@ private fun RetroBoxApp() {
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (selected) {
-                    Section.DISCOVER -> DiscoverScreen(inventory) { selected = Section.COLLECTION }
+                    Section.DISCOVER -> if (showCollection) LibraryScreen(inventory, importMessage, importAction, deviceSyncBusy, deviceSyncAction) { showCollection = false } else DiscoverScreen(inventory) { showCollection = true }
                     Section.FIND -> FindScreen(inventory, stagedFiles, { file -> if (stagedFiles.none { it.uri == file.uri }) stagedFiles = stagedFiles + file }, { file -> stagedFiles = stagedFiles.filterNot { it.uri == file.uri } })
                     Section.INSTALL -> InstallScreen()
                     Section.WISHLIST -> PlaceholderScreen("YOUR WISHLIST", "SAVED GAMES, SOURCE AVAILABILITY AND INSTALLED STATUS WILL APPEAR HERE.")
@@ -327,8 +328,10 @@ private fun TastePanel(weights: List<Float>, onWeightsChange: (List<Float>) -> U
 
 @Composable
 private fun LibraryScreen(games: List<InventoryGame>, importMessage: String, onImport: () -> Unit,
-                          syncing: Boolean, onDeviceSync: () -> Unit) {
+                          syncing: Boolean, onDeviceSync: () -> Unit, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
+        RetroActionButton("BACK TO DISCOVER", Muted, onBack)
+        Spacer(Modifier.height(8.dp))
         ScreenHeading("COLLECTION / KNULLI", "YOUR GAME LIBRARY",
             "Sync installed games directly from your Anbernic, or import a prepared CSV catalogue.")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
