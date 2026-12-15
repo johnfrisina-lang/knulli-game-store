@@ -681,43 +681,68 @@ private fun copyStagedFilesToKnulli(
     files: List<PhoneDownload>,
     platform: String
 ): List<PhoneDownload> {
-    require(platform.isNotBlank() && !platform.contains('/') && !platform.contains('\\')) { "Invalid destination platform." }
+    require(platform.isNotBlank() && !platform.contains('/') && !platform.contains('\\\\')) { "Invalid destination platform." }
     val (host, smb) = knulliSmbContext(context)
     val destinationRoot = jcifs.smb.SmbFile("smb://$host/share/roms/$platform/", smb)
     require(destinationRoot.exists() && destinationRoot.isDirectory) { "Destination platform folder does not exist." }
-    val copied = mutableListOf<PhoneDownload>()
-    files.forEach { source ->
-        val segments = source.path.replace('\\', '/').split('/').filter { it.isNotBlank() && it != "." }
+    val targets = files.map { source ->
+        val segments = source.path.replace('\\\\', '/').split('/').filter { it.isNotBlank() && it != "." }
         require(segments.isNotEmpty() && segments.none { it == ".." }) { "Unsafe source path: ${source.path}" }
         var parent = destinationRoot
-        // Keep the source subfolder structure so multi-disc games and related files stay together.
         segments.dropLast(1).forEach { segment ->
             val child = jcifs.smb.SmbFile(parent, "$segment/")
             if (!child.exists()) child.mkdirs()
             require(child.isDirectory) { "Could not create destination folder: $segment" }
             parent = child
         }
-        val target = jcifs.smb.SmbFile(parent, segments.last())
-        require(!target.exists()) { "File already exists on KNULLI: ${segments.last()}" }
-        val input = context.contentResolver.openInputStream(source.uri)
-            ?: error("Cannot read phone file: ${source.name}")
-        try {
-            target.outputStream.use { output ->
-                input.use { stream -> stream.copyTo(output, 256 * 1024) }
-            }
-            val actual = target.length()
-            require(actual == source.size || source.size <= 0L) {
-                "Size verification failed for ${source.name}: expected ${source.size}, received $actual"
-            }
-            copied.add(source)
-        } catch (error: Throwable) {
-            runCatching { if (target.exists()) target.delete() }
-            throw error
-        } finally {
-            runCatching { input.close() }
-        }
+        source to jcifs.smb.SmbFile(parent, segments.last())
     }
-    return copied
+    targets.forEach { (source, target) ->
+        require(!target.exists()) { "File already exists on KNULLI: ${source.path}. Nothing was copied." }
+    }
+    val completed = mutableListOf<Pair<PhoneDownload, jcifs.smb.SmbFile>>()
+    try {
+        targets.forEach { (source, target) ->
+            val input = context.contentResolver.openInputStream(source.uri)
+                ?: error("Cannot read phone file: ${source.name}")
+            val sourceDigest = java.security.MessageDigest.getInstance("SHA-256")
+            try {
+                target.outputStream.use { output ->
+                    input.use { stream ->
+                        val buffer = ByteArray(256 * 1024)
+                        while (true) {
+                            val count = stream.read(buffer)
+                            if (count < 0) break
+                            sourceDigest.update(buffer, 0, count)
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                }
+            } finally {
+                runCatching { input.close() }
+            }
+            require(target.length() == source.size || source.size <= 0L) {
+                "Size verification failed for ${source.name}: expected ${source.size}, received ${target.length()}"
+            }
+            val remoteDigest = java.security.MessageDigest.getInstance("SHA-256")
+            target.inputStream.use { stream ->
+                val buffer = ByteArray(256 * 1024)
+                while (true) {
+                    val count = stream.read(buffer)
+                    if (count < 0) break
+                    remoteDigest.update(buffer, 0, count)
+                }
+            }
+            require(sourceDigest.digest().contentEquals(remoteDigest.digest())) {
+                "SHA-256 verification failed for ${source.name}"
+            }
+            completed.add(source to target)
+        }
+    } catch (error: Throwable) {
+        completed.asReversed().forEach { (_, target) -> runCatching { target.delete() } }
+        throw error
+    }
+    return completed.map { it.first }
 }
 
 // Read installed ROM filenames from the connected KNULLI SMB share.
