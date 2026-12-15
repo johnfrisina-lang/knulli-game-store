@@ -385,11 +385,6 @@ private fun TransferScreen(stagedFiles: List<PhoneDownload>, onStage: (PhoneDown
             .getString("downloads_tree_uri", null)
         folderUri = saved?.let(Uri::parse)
     }
-    val collectionMatches = remember(query, games) {
-        if (query.isBlank()) emptyList() else games.filter {
-            it.title.contains(query, true) || it.platforms.contains(query, true) || it.genres.contains(query, true)
-        }.take(100)
-    }
     val downloadMatches = remember(query, downloadFiles) {
         if (query.isBlank()) downloadFiles else downloadFiles.filter { it.name.contains(query, true) || it.path.contains(query, true) }
     }
