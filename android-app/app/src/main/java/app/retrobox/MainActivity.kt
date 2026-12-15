@@ -180,7 +180,8 @@ private fun DiscoverScreen(inventory: List<InventoryGame>) {
     var weights by remember { mutableStateOf(tasteWeights) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp)) {
         ScreenHeading("DISCOVER / RECOMMENDATIONS", "PICKED FOR YOUR LIBRARY",
-            "Ranked using game quality and your interest in strong stories, sci-fi and adventure.")
+            if (inventory.isEmpty()) "Your starter picks are a preview. Import your KNULLI catalogue to rank your own games against the taste settings."
+            else rankingDescription(weights))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("FOR YOU", "BROWSE A-Z", "MY TASTE").forEachIndexed { i, label ->
                 RetroTab(label, view == label) { view = label }
@@ -192,9 +193,10 @@ private fun DiscoverScreen(inventory: List<InventoryGame>) {
         } else if (view == "BROWSE A-Z") {
             InfoPanel("BROWSE YOUR LIBRARY", "Import your KNULLI game list in COLLECTION to browse all installed titles alphabetically.")
         } else {
-            Text("STARTER SET  //  10 RECOMMENDATIONS", color = Yellow, fontSize = 9.sp, fontFamily = FontFamily.Monospace,
-                modifier = Modifier.padding(bottom = 9.dp))
             val ranked = remember(inventory, weights) { rankRecommendations(inventory, weights) }
+            Text(if (ranked.isNotEmpty()) "YOUR RANKING  //  ${ranked.size} MATCHES" else "STARTER SET  //  10 EXAMPLE PICKS",
+                color = Yellow, fontSize = 9.sp, fontFamily = FontFamily.Monospace,
+                modifier = Modifier.padding(bottom = 9.dp))
             val cards = if (ranked.isNotEmpty()) ranked else starterRecommendations
             cards.take(60).forEachIndexed { index, game ->
                 RecommendationCard(game, index, selectedGame == game, { selectedGame = if (selectedGame == game) null else game })
@@ -405,6 +407,35 @@ private val tasteTerms = listOf(
 private val tasteNames = listOf("ADVENTURE", "STORY / NARRATIVE", "PUZZLE / MYSTERY", "SCI-FI", "CLASSIC / RETRO")
 private val tasteWeights = listOf(78f, 64f, 52f, 82f, 70f)
 
+
+private fun rankingDescription(weights: List<Float>): String {
+    val active = weights.mapIndexedNotNull { index, weight ->
+        if (weight > 0.5f) index to weight else null
+    }.sortedByDescending { it.second }
+    if (active.isEmpty()) {
+        return "All taste sliders are off, so games are ranked by catalogue rating alone. Raise a slider to make your preferences drive the order."
+    }
+    val names = active.take(3).map { tasteNames[it.first].replace(" / ", " and ").lowercase() }
+    val preferenceText = when (names.size) {
+        1 -> names[0]
+        2 -> "${names[0]} and ${names[1]}"
+        else -> "${names[0]}, ${names[1]} and ${names[2]}"
+    }
+    val total = active.sumOf { it.second.toDouble() }.toFloat()
+    val strongest = active.take(3).joinToString(", ") { (index, weight) ->
+        "${tasteNames[index]} ${(weight / total * 100f).toInt()}%"
+    }
+    val remaining = if (active.size > 3) " Other enabled preferences also contribute." else ""
+    return "Ranked by how closely each game's genre, description and title match your sliders. Your strongest preferences are $strongest. Taste match drives 95% of the score; catalogue rating contributes 5% as a quality tie-breaker.$remaining"
+}
+
+private fun parseRating(raw: String): Float {
+    val values = raw.split(';', '|').mapNotNull { it.trim().toFloatOrNull() }
+    if (values.isEmpty()) return 0f
+    // KNULLI exports ratings on a 0.0–1.0 scale; tolerate percentage-style values too.
+    return (values.average().toFloat() / if (values.average() > 1.0) 100f else 1f).coerceIn(0f, 1f)
+}
+
 private fun rankRecommendations(games: List<InventoryGame>, weights: List<Float> = tasteWeights): List<Recommendation> =
     games.mapNotNull { game ->
         val title = game.title.lowercase()
@@ -426,7 +457,8 @@ private fun rankRecommendations(games: List<InventoryGame>, weights: List<Float>
         val total = activeWeights.sum().coerceAtLeast(1f)
         val fitScore = fits.indices.sumOf { (activeWeights[it] * fits[it]).toDouble() }.toFloat() / total
         val rating = (game.ratingScore / 100f).coerceIn(0f, 1f)
-        val score = (82f * fitScore + 18f * rating).coerceIn(0f, 100f)
+        // Taste fit is deliberately dominant; catalogue rating is only a small quality tie-breaker.
+        val score = (95f * fitScore + 5f * rating).coerceIn(0f, 100f)
         if (score < 18f || fitScore < .12f) return@mapNotNull null
         val reason = fits.indices.sortedByDescending { fits[it] * activeWeights[it] }
             .filter { fits[it] * activeWeights[it] >= 8f }.take(2).joinToString(" + ") { tasteNames[it] }
@@ -449,7 +481,7 @@ private fun parseInventoryCsv(csv: String): List<InventoryGame> {
         if (title.isBlank()) null else InventoryGame(title, value(row, "Platforms"), value(row, "Genres"),
             value(row, "Ratings"), value(row, "HasArtwork").equals("true", true),
             value(row, "HasVideo").equals("true", true), value(row, "EditionCount").ifBlank { "1" },
-            value(row, "Descriptions"), value(row, "ReleaseDates"), value(row, "Ratings").toFloatOrNull() ?: 0f)
+            value(row, "Descriptions"), value(row, "ReleaseDates"), parseRating(value(row, "Ratings")))
     }
 }
 
