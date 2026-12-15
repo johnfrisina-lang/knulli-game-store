@@ -51,8 +51,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Section(val label: String) {
-    DISCOVER("DISCOVER"), FIND("FIND + TRANSFER"), COLLECTION("COLLECTION"),
-    INSTALL("DEVICE"), WISHLIST("WISHLIST")
+    DISCOVER("DISCOVER"), FIND("FIND + TRANSFER"), INSTALL("DEVICE"), WISHLIST("WISHLIST")
 }
 
 private data class Recommendation(
@@ -142,9 +141,8 @@ private fun RetroBoxApp() {
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (selected) {
-                    Section.DISCOVER -> DiscoverScreen(inventory)
+                    Section.DISCOVER -> DiscoverScreen(inventory) { selected = Section.COLLECTION }
                     Section.FIND -> FindScreen(inventory, stagedFiles, { file -> if (stagedFiles.none { it.uri == file.uri }) stagedFiles = stagedFiles + file }, { file -> stagedFiles = stagedFiles.filterNot { it.uri == file.uri } })
-                    Section.COLLECTION -> LibraryScreen(inventory, importMessage, importAction, deviceSyncBusy, deviceSyncAction)
                     Section.INSTALL -> InstallScreen()
                     Section.WISHLIST -> PlaceholderScreen("YOUR WISHLIST", "SAVED GAMES, SOURCE AVAILABILITY AND INSTALLED STATUS WILL APPEAR HERE.")
                 }
@@ -200,7 +198,7 @@ private fun ScreenHeading(kicker: String, title: String, subtitle: String? = nul
 }
 
 @Composable
-private fun DiscoverScreen(inventory: List<InventoryGame>) {
+private fun DiscoverScreen(inventory: List<InventoryGame>, onOpenCollection: () -> Unit) {
     var view by remember { mutableStateOf("FOR YOU") }
     var selectedGame by remember { mutableStateOf<Recommendation?>(null) }
     var weights by remember { mutableStateOf(tasteWeights) }
@@ -209,6 +207,8 @@ private fun DiscoverScreen(inventory: List<InventoryGame>) {
         ScreenHeading("DISCOVER / RECOMMENDATIONS", "PICKED FOR YOUR LIBRARY",
             if (inventory.isEmpty()) "Your starter picks are a preview. Import your KNULLI catalogue to rank your own games against the taste settings."
             else rankingDescription(weights))
+        RetroActionButton("MY COLLECTION  //  ${inventory.size} TITLES", Cyan, onOpenCollection)
+        Spacer(Modifier.height(9.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("FOR YOU", "BROWSE A-Z", "MY TASTE").forEachIndexed { i, label ->
                 RetroTab(label, view == label) { view = label }
@@ -219,7 +219,7 @@ private fun DiscoverScreen(inventory: List<InventoryGame>) {
             TastePanel(weights = weights, onWeightsChange = { weights = it })
         } else if (view == "BROWSE A-Z") {
             if (inventory.isEmpty()) {
-                InfoPanel("YOUR LIBRARY IS EMPTY", "Sync your Anbernic in COLLECTION first. Your installed games will appear here.")
+                InfoPanel("YOUR LIBRARY IS EMPTY", "Sync your Anbernic from MY COLLECTION first. Your installed games will appear here.")
             } else {
                 androidx.compose.material3.OutlinedTextField(
                     value = searchText,
