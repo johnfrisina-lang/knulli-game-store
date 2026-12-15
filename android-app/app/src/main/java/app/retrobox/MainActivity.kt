@@ -27,6 +27,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.documentfile.provider.DocumentFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val Ink = Color(0xFF090B18)
 private val Panel = Color(0xFF111220)
@@ -55,6 +58,8 @@ private data class Recommendation(
     val title: String, val platform: String, val reason: String,
     val ownership: String = "IN COLLECTION", val description: String = "", val score: Int = 0
 )
+
+private data class PhoneDownload(val name: String, val path: String, val uri: Uri, val size: Long)
 
 private data class InventoryGame(
     val title: String, val platforms: String, val genres: String, val rating: String,
@@ -313,24 +318,110 @@ private fun StatCard(value: String, label: String, accent: Color, modifier: Modi
 
 @Composable
 private fun FindScreen(games: List<InventoryGame>) {
+    val context = LocalContext.current
     var query by remember { mutableStateOf("") }
-    val matches = remember(query, games) {
+    var downloadFiles by remember { mutableStateOf(emptyList<PhoneDownload>()) }
+    var folderUri by remember { mutableStateOf<Uri?>(null) }
+    var scanMessage by remember { mutableStateOf("CHOOSE YOUR PHONE'S DOWNLOADS FOLDER TO INDEX GAME FILES.") }
+    var scanning by remember { mutableStateOf(false) }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+                context.getSharedPreferences("retrobox_local", android.content.Context.MODE_PRIVATE)
+                    .edit().putString("downloads_tree_uri", uri.toString()).apply()
+                folderUri = uri
+                scanMessage = "FOLDER SELECTED. SCAN TO INDEX GAME FILES."
+            }.onFailure { scanMessage = "FOLDER ACCESS FAILED: ${it.message}" }
+        }
+    }
+    LaunchedEffect(Unit) {
+        val saved = context.getSharedPreferences("retrobox_local", android.content.Context.MODE_PRIVATE)
+            .getString("downloads_tree_uri", null)
+        folderUri = saved?.let(Uri::parse)
+    }
+    val collectionMatches = remember(query, games) {
         if (query.isBlank()) emptyList() else games.filter {
             it.title.contains(query, true) || it.platforms.contains(query, true) || it.genres.contains(query, true)
         }.take(100)
     }
+    val downloadMatches = remember(query, downloadFiles) {
+        if (query.isBlank()) downloadFiles else downloadFiles.filter { it.name.contains(query, true) || it.path.contains(query, true) }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
-        ScreenHeading("CATALOGUE / SEARCH", "FIND A GAME", "Search your imported collection. Online catalogue search is a later milestone.")
+        ScreenHeading("LOCAL SEARCH / PHONE + KNULLI", "FIND A GAME",
+            "Search your current collection and game files saved on this phone. No online search.")
         OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
-            label = { Text("TITLE, PLATFORM OR GENRE") }, singleLine = true,
+            label = { Text("GAME TITLE OR FILE NAME") }, singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan, unfocusedBorderColor = Muted,
                 focusedTextColor = White, unfocusedTextColor = White, focusedLabelColor = Cyan, unfocusedLabelColor = Muted))
         Spacer(Modifier.height(10.dp))
-        if (games.isEmpty()) InfoPanel("NO CATALOGUE IMPORTED", "Import KNULLI_Unique_Games.csv from the COLLECTION section to search your local game list.")
-        else if (query.isBlank()) Text("${games.size} TITLES LOADED. ENTER A SEARCH TERM.", color = Muted, fontSize = 10.sp)
-        else {
-            Text("${matches.size} MATCHES", color = Yellow, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(matches) { InventoryCard(it) } }
+        InfoPanel("PHONE DOWNLOADS", scanMessage)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+            RetroActionButton("CHOOSE DOWNLOADS FOLDER", Cyan, { folderPicker.launch(folderUri) })
+            RetroActionButton(if (scanning) "SCANNING…" else "SCAN FILES", Green, {
+                val selectedFolder = folderUri
+                if (selectedFolder != null && !scanning) {
+                    scanning = true
+                    scanMessage = "SCANNING SELECTED FOLDER…"
+                }
+            }, enabled = folderUri != null && !scanning)
+        }
+        LaunchedEffect(scanning) {
+            if (scanning) {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val root = DocumentFile.fromTreeUri(context, folderUri ?: error("Choose a folder first"))
+                            ?: error("Folder is unavailable")
+                        val found = mutableListOf<PhoneDownload>()
+                        val extensions = setOf("zip","7z","rar","iso","chd","cue","bin","nes","sfc","smc","gba","gbc","gb","nds","md","gen","sms","a26","a78","adf","d64","tap","dsk","cso","pbp","img","ccd","sub")
+                        fun walk(dir: DocumentFile, relative: String, depth: Int) {
+                            if (depth > 5) return
+                            dir.listFiles().forEach { file ->
+                                val name = file.name ?: return@forEach
+                                val path = if (relative.isBlank()) name else "$relative/$name"
+                                if (file.isDirectory) walk(file, path, depth + 1)
+                                else {
+                                    val ext = name.substringAfterLast('.', "").lowercase()
+                                    if (ext in extensions) found.add(PhoneDownload(name, path, file.uri, file.length()))
+                                }
+                            }
+                        }
+                        walk(root, "", 0)
+                        found.sortedBy { it.name.lowercase() }
+                    }
+                }
+                downloadFiles = result.getOrElse { emptyList() }
+                scanMessage = result.fold(
+                    { "FOUND ${it.size} POTENTIAL GAME FILES. FOLDER ACCESS IS READ-ONLY." },
+                    { "SCAN FAILED: ${it.message ?: "UNKNOWN ERROR"}" }
+                )
+                scanning = false
+            }
+        }
+        Text("YOUR COLLECTION  //  ${if (query.isBlank()) games.size else collectionMatches.size} MATCHES",
+            color = Yellow, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
+        if (query.isBlank()) Text("Enter a title to search your imported KNULLI catalogue.", color = Muted, fontSize = 10.sp)
+        else if (collectionMatches.isEmpty()) Text("NO MATCHES IN YOUR CURRENT COLLECTION.", color = Muted, fontSize = 10.sp)
+        else LazyColumn(Modifier.heightIn(max = 240.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(collectionMatches) { InventoryCard(it) }
+        }
+        Text("PHONE DOWNLOADS  //  ${downloadMatches.size} FILES",
+            color = Green, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
+        if (downloadMatches.isEmpty()) Text(
+            if (downloadFiles.isEmpty()) "Choose the Downloads folder and scan to find game files." else "NO DOWNLOADED FILES MATCH YOUR SEARCH.",
+            color = Muted, fontSize = 10.sp
+        ) else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(downloadMatches, key = { it.uri.toString() }) { file ->
+                Column(Modifier.fillMaxWidth().background(Panel).border(1.dp, Green.copy(alpha = .6f)).padding(10.dp)) {
+                    Text(file.name, color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("DOWNLOADED FILE  •  ${file.path}", color = Green, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
+                    Text(if (file.size > 0) "${file.size / 1024} KB  •  READY FOR PLATFORM CHECK" else "SIZE UNKNOWN  •  READY FOR PLATFORM CHECK",
+                        color = Muted, fontSize = 9.sp)
+                }
+            }
         }
     }
 }
