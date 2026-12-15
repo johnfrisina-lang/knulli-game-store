@@ -362,6 +362,13 @@ private fun StatCard(value: String, label: String, accent: Color, modifier: Modi
 @Composable
 private fun TransferScreen(stagedFiles: List<PhoneDownload>, onStage: (PhoneDownload) -> Unit, onRemove: (PhoneDownload) -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var romFolders by remember { mutableStateOf(emptyList<String>()) }
+    var selectedPlatform by remember { mutableStateOf("") }
+    var platformMenu by remember { mutableStateOf(false) }
+    var transferBusy by remember { mutableStateOf(false) }
+    var transferMessage by remember { mutableStateOf("CONNECT YOUR ANBERNIC IN DEVICE, THEN SELECT A TARGET PLATFORM.") }
+    var transferProgress by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var downloadFiles by remember { mutableStateOf(emptyList<PhoneDownload>()) }
     var folderUri by remember { mutableStateOf<Uri?>(null) }
@@ -439,6 +446,44 @@ private fun TransferScreen(stagedFiles: List<PhoneDownload>, onStage: (PhoneDown
                 scanning = false
             }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RetroActionButton("LOAD ROM FOLDERS", Cyan, {
+                if (!transferBusy) scope.launch {
+                    transferBusy = true
+                    transferMessage = "READING DESTINATION FOLDERS FROM KNULLI…"
+                    val result = withContext(Dispatchers.IO) { runCatching { listKnulliRomFolders(context) } }
+                    result.onSuccess { folders ->
+                        romFolders = folders
+                        if (selectedPlatform !in folders) selectedPlatform = folders.firstOrNull().orEmpty()
+                        transferMessage = if (folders.isEmpty()) "NO PLATFORM FOLDERS FOUND. CHECK THE DEVICE CONNECTION." else "FOUND ${folders.size} DESTINATION FOLDERS."
+                    }.onFailure { transferMessage = "DEVICE NOT READY: ${it.message ?: it.javaClass.simpleName}" }
+                    transferBusy = false
+                }
+            }, enabled = !transferBusy)
+            Box {
+                RetroActionButton(if (selectedPlatform.isBlank()) "SELECT PLATFORM" else selectedPlatform.uppercase(), Yellow, { platformMenu = true }, enabled = romFolders.isNotEmpty())
+                DropdownMenu(expanded = platformMenu, onDismissRequest = { platformMenu = false }) {
+                    romFolders.forEach { folder -> DropdownMenuItem(text = { Text(folder) }, onClick = { selectedPlatform = folder; platformMenu = false }) }
+                }
+            }
+        }
+        InfoPanel("DEVICE TRANSFER", transferMessage + if (transferProgress.isNotBlank()) "\\n$transferProgress" else "")
+        RetroActionButton(if (transferBusy) "TRANSFERRING…" else "SEND STAGED FILES TO KNULLI", Green, {
+            if (!transferBusy && stagedFiles.isNotEmpty() && selectedPlatform.isNotBlank()) scope.launch {
+                transferBusy = true
+                transferMessage = "COPYING FILES TO /userdata/roms/$selectedPlatform/"
+                val result = withContext(Dispatchers.IO) { runCatching { copyStagedFilesToKnulli(context, stagedFiles, selectedPlatform) } }
+                result.onSuccess { copied ->
+                    copied.forEach(onRemove)
+                    transferMessage = "TRANSFER COMPLETE. COPIED AND VERIFIED ${copied.size} FILES."
+                    transferProgress = copied.joinToString("\\n") { "✓ ${it.name}" }
+                }.onFailure { error ->
+                    transferMessage = "TRANSFER STOPPED: ${error.message ?: error.javaClass.simpleName}. Existing files were not overwritten."
+                }
+                transferBusy = false
+            }
+        }, enabled = !transferBusy && stagedFiles.isNotEmpty() && selectedPlatform.isNotBlank())
+        Spacer(Modifier.height(8.dp))
         Text("TRANSFER QUEUE  //  ${stagedFiles.size} FILES  •  ${stagedFiles.sumOf { it.size } / (1024 * 1024)} MB",
             color = Yellow, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
         if (stagedFiles.isEmpty()) {
@@ -605,6 +650,74 @@ private fun InstallScreen() {
         Spacer(Modifier.height(12.dp))
         InfoPanel("NEXT STEP", "This milestone validates the Wi-Fi connection and reads the KNULLI ROM folders. Actual game copying and transfer verification will follow once the connection is tested against your RG35XX H.")
     }
+}
+
+private fun knulliSmbContext(context: android.content.Context): Pair<String, jcifs.CIFSContext> {
+    val prefs = context.getSharedPreferences("retrobox_device", android.content.Context.MODE_PRIVATE)
+    val host = prefs.getString("host", null)?.trim().orEmpty()
+    val username = prefs.getString("username", "root") ?: "root"
+    require(host.isNotBlank()) { "Pair your Anbernic in DEVICE first." }
+    val password = DeviceSecretStore(context).read("smb_password")
+    require(!password.isNullOrBlank()) { "No saved SMB password. Pair your device in DEVICE." }
+    val props = java.util.Properties().apply {
+        setProperty("jcifs.smb.client.minVersion", "SMB202")
+        setProperty("jcifs.smb.client.maxVersion", "SMB210")
+        setProperty("jcifs.smb.client.connTimeout", "7000")
+        setProperty("jcifs.smb.client.responseTimeout", "7000")
+        setProperty("jcifs.smb.client.soTimeout", "7000")
+    }
+    val base = jcifs.context.BaseContext(jcifs.config.PropertyConfiguration(props))
+    return host to base.withCredentials(jcifs.smb.NtlmPasswordAuthenticator("", username, password))
+}
+
+private fun listKnulliRomFolders(context: android.content.Context): List<String> {
+    val (host, smb) = knulliSmbContext(context)
+    val root = jcifs.smb.SmbFile("smb://$host/share/roms/", smb)
+    return root.listFiles().filter { it.isDirectory }.map { it.name.trimEnd('/') }.sortedBy { it.lowercase() }
+}
+
+private fun copyStagedFilesToKnulli(
+    context: android.content.Context,
+    files: List<PhoneDownload>,
+    platform: String
+): List<PhoneDownload> {
+    require(platform.isNotBlank() && !platform.contains('/') && !platform.contains('\\')) { "Invalid destination platform." }
+    val (host, smb) = knulliSmbContext(context)
+    val destinationRoot = jcifs.smb.SmbFile("smb://$host/share/roms/$platform/", smb)
+    require(destinationRoot.exists() && destinationRoot.isDirectory) { "Destination platform folder does not exist." }
+    val copied = mutableListOf<PhoneDownload>()
+    files.forEach { source ->
+        val segments = source.path.replace('\\', '/').split('/').filter { it.isNotBlank() && it != "." }
+        require(segments.isNotEmpty() && segments.none { it == ".." }) { "Unsafe source path: ${source.path}" }
+        var parent = destinationRoot
+        // Keep the source subfolder structure so multi-disc games and related files stay together.
+        segments.dropLast(1).forEach { segment ->
+            val child = jcifs.smb.SmbFile(parent, "$segment/")
+            if (!child.exists()) child.mkdirs()
+            require(child.isDirectory) { "Could not create destination folder: $segment" }
+            parent = child
+        }
+        val target = jcifs.smb.SmbFile(parent, segments.last())
+        require(!target.exists()) { "File already exists on KNULLI: ${segments.last()}" }
+        val input = context.contentResolver.openInputStream(source.uri)
+            ?: error("Cannot read phone file: ${source.name}")
+        try {
+            target.outputStream.use { output ->
+                input.use { stream -> stream.copyTo(output, 256 * 1024) }
+            }
+            val actual = target.length()
+            require(actual == source.size || source.size <= 0L) {
+                "Size verification failed for ${source.name}: expected ${source.size}, received $actual"
+            }
+            copied.add(source)
+        } catch (error: Throwable) {
+            runCatching { if (target.exists()) target.delete() }
+            throw error
+        } finally {
+            runCatching { input.close() }
+        }
+    }
+    return copied
 }
 
 // Read installed ROM filenames from the connected KNULLI SMB share.
