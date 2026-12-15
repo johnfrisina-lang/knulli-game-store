@@ -51,8 +51,8 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Section(val label: String) {
-    DISCOVER("DISCOVER"), FIND("FIND"), COLLECTION("COLLECTION"),
-    TRANSFER("TRANSFER"), INSTALL("DEVICE"), WISHLIST("WISHLIST")
+    DISCOVER("DISCOVER"), FIND("FIND + TRANSFER"), COLLECTION("COLLECTION"),
+    INSTALL("DEVICE"), WISHLIST("WISHLIST")
 }
 
 private data class Recommendation(
@@ -143,9 +143,8 @@ private fun RetroBoxApp() {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (selected) {
                     Section.DISCOVER -> DiscoverScreen(inventory)
-                    Section.FIND -> FindScreen(inventory, stagedFiles) { file -> if (stagedFiles.none { it.uri == file.uri }) stagedFiles = stagedFiles + file }
+                    Section.FIND -> FindScreen(inventory, stagedFiles, { file -> if (stagedFiles.none { it.uri == file.uri }) stagedFiles = stagedFiles + file }, { file -> stagedFiles = stagedFiles.filterNot { it.uri == file.uri } })
                     Section.COLLECTION -> LibraryScreen(inventory, importMessage, importAction, deviceSyncBusy, deviceSyncAction)
-                    Section.TRANSFER -> TransferScreen(stagedFiles) { file -> stagedFiles = stagedFiles.filterNot { it.uri == file.uri } }
                     Section.INSTALL -> InstallScreen()
                     Section.WISHLIST -> PlaceholderScreen("YOUR WISHLIST", "SAVED GAMES, SOURCE AVAILABILITY AND INSTALLED STATUS WILL APPEAR HERE.")
                 }
@@ -362,7 +361,7 @@ private fun StatCard(value: String, label: String, accent: Color, modifier: Modi
 }
 
 @Composable
-private fun FindScreen(games: List<InventoryGame>, stagedFiles: List<PhoneDownload>, onStage: (PhoneDownload) -> Unit) {
+private fun FindScreen(games: List<InventoryGame>, stagedFiles: List<PhoneDownload>, onStage: (PhoneDownload) -> Unit, onRemove: (PhoneDownload) -> Unit) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     var downloadFiles by remember { mutableStateOf(emptyList<PhoneDownload>()) }
@@ -396,8 +395,8 @@ private fun FindScreen(games: List<InventoryGame>, stagedFiles: List<PhoneDownlo
         if (query.isBlank()) downloadFiles else downloadFiles.filter { it.name.contains(query, true) || it.path.contains(query, true) }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
-        ScreenHeading("LOCAL SEARCH / PHONE + KNULLI", "FIND A GAME",
-            "Search your current collection and game files saved on this phone. No online search.")
+        ScreenHeading("GAME LIBRARY / TRANSFER", "FIND & SEND GAMES",
+            "Search installed games, scan files on your phone, and manage the transfer queue here.")
         OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
             label = { Text("GAME TITLE OR FILE NAME") }, singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan, unfocusedBorderColor = Muted,
@@ -453,6 +452,22 @@ private fun FindScreen(games: List<InventoryGame>, stagedFiles: List<PhoneDownlo
         else LazyColumn(Modifier.heightIn(max = 240.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(collectionMatches) { InventoryCard(it) }
         }
+        Text("TRANSFER QUEUE  //  ${stagedFiles.size} FILES  •  ${stagedFiles.sumOf { it.size } / (1024 * 1024)} MB",
+            color = Yellow, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
+        if (stagedFiles.isEmpty()) {
+            Text("No files staged yet. Add files below to prepare them for your Anbernic.", color = Muted, fontSize = 10.sp)
+        } else {
+            stagedFiles.forEach { file ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 5.dp).background(Panel).border(1.dp, Cyan.copy(alpha = .6f)).padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(file.name, color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(file.path, color = Muted, fontSize = 8.sp)
+                    }
+                    RetroActionButton("REMOVE", Magenta, { onRemove(file) })
+                }
+            }
+        }
         Text("PHONE DOWNLOADS  //  ${downloadMatches.size} FILES",
             color = Green, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
         if (downloadMatches.isEmpty()) Text(
@@ -475,34 +490,6 @@ private fun FindScreen(games: List<InventoryGame>, stagedFiles: List<PhoneDownlo
     }
 }
 
-@Composable
-private fun TransferScreen(files: List<PhoneDownload>, onRemove: (PhoneDownload) -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp)) {
-        ScreenHeading("TRANSFER / STAGING AREA", "SEND GAMES TO ANBERNIC",
-            "Add game files from FIND to build a transfer queue. Nothing is copied or changed on your phone at this stage.")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCard(files.size.toString(), "STAGED FILES", Cyan, Modifier.weight(1f))
-            StatCard(files.sumOf { it.size }.let { if (it > 0) "${it / (1024 * 1024)} MB" else "—" }, "TOTAL SIZE", Magenta, Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(12.dp))
-        if (files.isEmpty()) {
-            InfoPanel("QUEUE EMPTY", "Go to FIND, scan your phone's Downloads folder, then use ADD TO TRANSFER on the game files you want to send.")
-        } else {
-            Text("STAGED FOR TRANSFER  //  ${files.size} FILES", color = Yellow, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-            files.forEach { file ->
-                Column(Modifier.fillMaxWidth().padding(top = 8.dp).background(Panel).border(1.dp, Cyan.copy(alpha = .6f)).padding(10.dp)) {
-                    Text(file.name, color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text(file.path, color = Muted, fontSize = 9.sp)
-                    Text(if (file.size > 0) "${file.size / 1024} KB" else "SIZE UNKNOWN", color = Cyan, fontSize = 9.sp)
-                    Spacer(Modifier.height(6.dp))
-                    RetroActionButton("REMOVE FROM QUEUE", Magenta, { onRemove(file) })
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            InfoPanel("DEVICE TRANSFER NOT YET AVAILABLE", "The queue is ready for the next milestone: connect to the Anbernic over the local network, validate each game's platform and files, then copy it into the correct KNULLI ROM folder. No files have been transferred yet.")
-        }
-    }
-}
 
 @Composable
 private fun InventoryCard(game: InventoryGame) {
