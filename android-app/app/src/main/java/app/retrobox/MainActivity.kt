@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Section(val label: String) {
-    DISCOVER("DISCOVER"), FIND("FIND + TRANSFER"), INSTALL("DEVICE"), WISHLIST("WISHLIST")
+    COLLECTION("COLLECTION"), TRANSFER("TRANSFER"), DEVICE("DEVICE")
 }
 
 private data class Recommendation(
@@ -82,8 +82,7 @@ private val starterRecommendations = listOf(
 
 @Composable
 private fun RetroBoxApp() {
-    var selected by remember { mutableStateOf(Section.DISCOVER) }
-    var showCollection by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(Section.COLLECTION) }
     var inventory by remember { mutableStateOf(emptyList<InventoryGame>()) }
     var importMessage by remember { mutableStateOf("IMPORT A CSV OR SYNC DIRECTLY FROM YOUR ANBERNIC.") }
     var deviceSyncBusy by remember { mutableStateOf(false) }
@@ -142,10 +141,9 @@ private fun RetroBoxApp() {
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (selected) {
-                    Section.DISCOVER -> if (showCollection) LibraryScreen(inventory, importMessage, importAction, deviceSyncBusy, deviceSyncAction) { showCollection = false } else DiscoverScreen(inventory) { showCollection = true }
-                    Section.FIND -> FindScreen(inventory, stagedFiles, { file -> if (stagedFiles.none { it.uri == file.uri }) stagedFiles = stagedFiles + file }, { file -> stagedFiles = stagedFiles.filterNot { it.uri == file.uri } })
-                    Section.INSTALL -> InstallScreen()
-                    Section.WISHLIST -> PlaceholderScreen("YOUR WISHLIST", "SAVED GAMES, SOURCE AVAILABILITY AND INSTALLED STATUS WILL APPEAR HERE.")
+                    Section.COLLECTION -> LibraryScreen(inventory, importMessage, importAction, deviceSyncBusy, deviceSyncAction)
+                    Section.TRANSFER -> TransferScreen(stagedFiles, { file -> if (stagedFiles.none { it.uri == file.uri }) stagedFiles = stagedFiles + file }, { file -> stagedFiles = stagedFiles.filterNot { it.uri == file.uri } })
+                    Section.DEVICE -> InstallScreen()
                 }
             }
             FooterBar()
@@ -328,10 +326,8 @@ private fun TastePanel(weights: List<Float>, onWeightsChange: (List<Float>) -> U
 
 @Composable
 private fun LibraryScreen(games: List<InventoryGame>, importMessage: String, onImport: () -> Unit,
-                          syncing: Boolean, onDeviceSync: () -> Unit, onBack: () -> Unit) {
+                          syncing: Boolean, onDeviceSync: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
-        RetroActionButton("BACK TO DISCOVER", Muted, onBack)
-        Spacer(Modifier.height(8.dp))
         ScreenHeading("COLLECTION / KNULLI", "YOUR GAME LIBRARY",
             "Sync installed games directly from your Anbernic, or import a prepared CSV catalogue.")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -364,7 +360,7 @@ private fun StatCard(value: String, label: String, accent: Color, modifier: Modi
 }
 
 @Composable
-private fun FindScreen(games: List<InventoryGame>, stagedFiles: List<PhoneDownload>, onStage: (PhoneDownload) -> Unit, onRemove: (PhoneDownload) -> Unit) {
+private fun TransferScreen(stagedFiles: List<PhoneDownload>, onStage: (PhoneDownload) -> Unit, onRemove: (PhoneDownload) -> Unit) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     var downloadFiles by remember { mutableStateOf(emptyList<PhoneDownload>()) }
@@ -398,8 +394,8 @@ private fun FindScreen(games: List<InventoryGame>, stagedFiles: List<PhoneDownlo
         if (query.isBlank()) downloadFiles else downloadFiles.filter { it.name.contains(query, true) || it.path.contains(query, true) }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
-        ScreenHeading("GAME LIBRARY / TRANSFER", "FIND & SEND GAMES",
-            "Search installed games, scan files on your phone, and manage the transfer queue here.")
+        ScreenHeading("TRANSFER / PHONE → KNULLI", "STAGE & TRANSFER GAMES",
+            "Choose a folder on your phone, scan game files, stage what you want, then send them to your connected Anbernic.")
         OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
             label = { Text("GAME TITLE OR FILE NAME") }, singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan, unfocusedBorderColor = Muted,
@@ -448,13 +444,6 @@ private fun FindScreen(games: List<InventoryGame>, stagedFiles: List<PhoneDownlo
                 scanning = false
             }
         }
-        Text("YOUR COLLECTION  //  ${if (query.isBlank()) games.size else collectionMatches.size} MATCHES",
-            color = Yellow, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
-        if (query.isBlank()) Text("Enter a title to search your imported KNULLI catalogue.", color = Muted, fontSize = 10.sp)
-        else if (collectionMatches.isEmpty()) Text("NO MATCHES IN YOUR CURRENT COLLECTION.", color = Muted, fontSize = 10.sp)
-        else LazyColumn(Modifier.heightIn(max = 240.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(collectionMatches) { InventoryCard(it) }
-        }
         Text("TRANSFER QUEUE  //  ${stagedFiles.size} FILES  •  ${stagedFiles.sumOf { it.size } / (1024 * 1024)} MB",
             color = Yellow, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
         if (stagedFiles.isEmpty()) {
@@ -471,7 +460,7 @@ private fun FindScreen(games: List<InventoryGame>, stagedFiles: List<PhoneDownlo
                 }
             }
         }
-        Text("PHONE DOWNLOADS  //  ${downloadMatches.size} FILES",
+        Text("AVAILABLE PHONE FILES  //  ${downloadMatches.size} FILES",
             color = Green, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
         if (downloadMatches.isEmpty()) Text(
             if (downloadFiles.isEmpty()) "Choose the Downloads folder and scan to find game files." else "NO DOWNLOADED FILES MATCH YOUR SEARCH.",
