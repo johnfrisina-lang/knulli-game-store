@@ -205,7 +205,8 @@ private fun DiscoverScreen(inventory: List<InventoryGame>) {
     var view by remember { mutableStateOf("FOR YOU") }
     var selectedGame by remember { mutableStateOf<Recommendation?>(null) }
     var weights by remember { mutableStateOf(tasteWeights) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp)) {
+    var searchText by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
         ScreenHeading("DISCOVER / RECOMMENDATIONS", "PICKED FOR YOUR LIBRARY",
             if (inventory.isEmpty()) "Your starter picks are a preview. Import your KNULLI catalogue to rank your own games against the taste settings."
             else rankingDescription(weights))
@@ -218,7 +219,25 @@ private fun DiscoverScreen(inventory: List<InventoryGame>) {
         if (view == "MY TASTE") {
             TastePanel(weights = weights, onWeightsChange = { weights = it })
         } else if (view == "BROWSE A-Z") {
-            InfoPanel("BROWSE YOUR LIBRARY", "Import your KNULLI game list in COLLECTION to browse all installed titles alphabetically.")
+            if (inventory.isEmpty()) {
+                InfoPanel("YOUR LIBRARY IS EMPTY", "Sync your Anbernic in COLLECTION first. Your installed games will appear here.")
+            } else {
+                androidx.compose.material3.OutlinedTextField(
+                    value = searchText,
+                    onValueChange = { searchText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("SEARCH YOUR INSTALLED GAMES") }
+                )
+                val sortedGames = remember(inventory, searchText) {
+                    inventory.filter { game -> searchText.isBlank() || game.title.contains(searchText, ignoreCase = true) || game.platforms.contains(searchText, ignoreCase = true) }
+                        .sortedWith(compareBy<InventoryGame> { it.title.lowercase() }.thenBy { it.platforms.lowercase() })
+                }
+                Text("${sortedGames.size} OF ${inventory.size} INSTALLED GAMES  //  A-Z", color = Yellow, fontSize = 9.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(vertical = 8.dp))
+                androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(sortedGames) { game -> InventoryCard(game) }
+                }
+            }
         } else {
             val ranked = remember(inventory, weights) { rankRecommendations(inventory, weights) }
             Text(if (ranked.isNotEmpty()) "YOUR RANKING  //  ${ranked.size} MATCHES" else "STARTER SET  //  10 EXAMPLE PICKS",
