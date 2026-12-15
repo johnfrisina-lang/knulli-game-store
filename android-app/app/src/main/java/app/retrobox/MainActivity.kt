@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 private val Ink = Color(0xFF090B18)
 private val Panel = Color(0xFF111220)
@@ -473,20 +474,155 @@ private fun InventoryCard(game: InventoryGame) {
 
 @Composable
 private fun InstallScreen() {
-    var host by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("root") }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefs = remember { context.getSharedPreferences("retrobox_device", android.content.Context.MODE_PRIVATE) }
+    var host by remember { mutableStateOf(prefs.getString("host", "KNULLI.local") ?: "KNULLI.local") }
+    var username by remember { mutableStateOf(prefs.getString("username", "root") ?: "root") }
+    var password by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("CHECKING FOR YOUR SAVED KNULLI DEVICE…") }
+    var connected by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var folders by remember { mutableStateOf(emptyList<String>()) }
+    var lastScan by remember { mutableStateOf("") }
+    var autoReconnect by remember { mutableStateOf(true) }
+
+    suspend fun connectDevice(saveCredentials: Boolean) {
+        if (busy) return
+        busy = true
+        status = "CONNECTING TO KNULLI SMB SHARE…"
+        val savedPassword = if (password.isNotBlank()) password else runCatching {
+            DeviceSecretStore(context).read("smb_password")
+        }.getOrNull().orEmpty()
+        val target = host.trim().ifBlank { "KNULLI.local" }
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val props = java.util.Properties().apply {
+                    setProperty("jcifs.smb.client.minVersion", "SMB202")
+                    setProperty("jcifs.smb.client.maxVersion", "SMB210")
+                    setProperty("jcifs.smb.client.connTimeout", "4500")
+                    setProperty("jcifs.smb.client.responseTimeout", "4500")
+                    setProperty("jcifs.smb.client.soTimeout", "4500")
+                }
+                val config = jcifs.config.PropertyConfiguration(props)
+                val base = jcifs.context.BaseContext(config)
+                val auth = jcifs.smb.NtlmPasswordAuthenticator("", username.trim(), savedPassword)
+                val smbContext = base.withCredentials(auth)
+                val root = jcifs.smb.SmbFile("smb://$target/share/roms/", smbContext)
+                root.listFiles().map { file ->
+                    val label = file.name.trimEnd('/')
+                    if (file.isDirectory) "$label/" else label
+                }.sortedBy { it.lowercase() }
+            }
+        }
+        result.onSuccess { items ->
+            connected = true
+            folders = items
+            lastScan = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
+            status = "CONNECTED  •  SMB SHARE /share/roms"
+            if (saveCredentials) {
+                prefs.edit().putString("host", target).putString("username", username.trim()).apply()
+                if (password.isNotBlank()) runCatching { DeviceSecretStore(context).write("smb_password", password) }
+                    .onFailure { status = "CONNECTED, BUT SECURE PASSWORD STORAGE FAILED: ${it.message}" }
+            }
+            password = ""
+        }.onFailure { error ->
+            connected = false
+            folders = emptyList()
+            status = when {
+                error is jcifs.smb.SmbAuthException -> "LOGIN FAILED. CHECK YOUR KNULLI USERNAME AND PASSWORD."
+                error.message?.contains("UnknownHost", true) == true -> "KNULLI NOT FOUND. CHECK WI-FI OR ENTER ITS IP ADDRESS."
+                else -> "CONNECTION FAILED: ${error.message ?: error.javaClass.simpleName}"
+            }
+        }
+        busy = false
+    }
+
+    LaunchedEffect(Unit) {
+        val secret = runCatching { DeviceSecretStore(context).read("smb_password") }.getOrNull()
+        if (!secret.isNullOrBlank()) {
+            password = secret
+            connectDevice(false)
+        } else {
+            status = "PAIR YOUR DEVICE. ENABLE SAMBA IN KNULLI SYSTEM SETTINGS → SERVICES."
+        }
+    }
+    LaunchedEffect(autoReconnect, host, username) {
+        if (autoReconnect) {
+            while (true) {
+                kotlinx.coroutines.delay(20000)
+                if (!busy && (connected || runCatching { DeviceSecretStore(context).read("smb_password") }.getOrNull() != null)) {
+                    connectDevice(false)
+                }
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp)) {
-        ScreenHeading("DEVICE / WIRELESS LINK", "CONNECT YOUR ANBERNIC", "Phone and RG35XX H must be on the same Wi-Fi network. Enable SSH in KNULLI Services.")
-        RetroField(host, { host = it }, "ANBERNIC IP ADDRESS", "192.168.1.42")
-        RetroField(username, { username = it }, "SSH USERNAME", "root")
-        RetroActionButton("CONNECT TO DEVICE", Cyan, {}, enabled = host.isNotBlank())
+        ScreenHeading("DEVICE / WIRELESS LINK", "YOUR ANBERNIC", "Pair once. RetroBox remembers your device and retries automatically while the app is open.")
+        InfoPanel("CONNECTION", status)
+        Spacer(Modifier.height(10.dp))
+        RetroField(host, { host = it }, "DEVICE NAME OR IP ADDRESS", "KNULLI.local / 192.168.1.42")
+        RetroField(username, { username = it }, "SMB USERNAME", "root")
+        OutlinedTextField(
+            value = password, onValueChange = { password = it },
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            label = { Text("SMB PASSWORD", fontSize = 9.sp, fontFamily = FontFamily.Monospace) },
+            singleLine = true,
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan, unfocusedBorderColor = Muted,
+                focusedTextColor = White, unfocusedTextColor = White, focusedLabelColor = Cyan, unfocusedLabelColor = Muted)
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = autoReconnect, onCheckedChange = { autoReconnect = it }, colors = CheckboxDefaults.colors(checkedColor = Cyan))
+            Text("AUTOMATIC RECONNECTION", color = Cyan, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+        }
+        RetroActionButton(if (busy) "CONNECTING…" else "PAIR / CONNECT", Cyan, {
+            scope.launch { connectDevice(true) }
+        }, enabled = !busy && host.isNotBlank() && username.isNotBlank() && (password.isNotBlank() || prefs.contains("host")))
+        Spacer(Modifier.height(10.dp))
+        Text("KNULLI SETUP: ENABLE SAMBA IN SYSTEM SETTINGS → SERVICES. Use the root password configured in KNULLI Security settings.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
         Spacer(Modifier.height(12.dp))
-        InfoPanel("CONNECTION STATUS", "NOT CONNECTED\n\nSSH/SFTP, host-key verification and secure credential storage are not implemented yet.")
+        InfoPanel("ROM DIRECTORIES  •  ${folders.size} FOUND", if (connected) folders.joinToString("\n").ifBlank { "No platform folders found in /userdata/roms." } else "Connect to display the folders under /userdata/roms.")
+        if (connected) Text("LAST SCAN  $lastScan", color = Green, fontSize = 9.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(12.dp))
-        InfoPanel("INSTALL QUEUE", "NO GAMES QUEUED.")
+        InfoPanel("NEXT STEP", "This milestone validates the Wi-Fi connection and reads the KNULLI ROM folders. Actual game copying and transfer verification will follow once the connection is tested against your RG35XX H.")
     }
 }
 
+private class DeviceSecretStore(private val context: android.content.Context) {
+    private val alias = "retrobox_smb_secret_key"
+    private val prefs = context.getSharedPreferences("retrobox_secure", android.content.Context.MODE_PRIVATE)
+
+    private fun key(): java.security.Key {
+        val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = store.getKey(alias, null)
+        if (existing != null) return existing
+        val generator = javax.crypto.KeyGenerator.getInstance("AES", "AndroidKeyStore")
+        val spec = android.security.keystore.KeyGenParameterSpec.Builder(
+            alias, android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT
+        ).setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build()
+        generator.init(spec)
+        return generator.generateKey()
+    }
+
+    fun write(name: String, value: String) {
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key())
+        val packed = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        prefs.edit().putString(name, android.util.Base64.encodeToString(packed, android.util.Base64.NO_WRAP)).apply()
+    }
+
+    fun read(name: String): String? {
+        val packed = prefs.getString(name, null) ?: return null
+        val bytes = android.util.Base64.decode(packed, android.util.Base64.NO_WRAP)
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key(), javax.crypto.spec.GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
+        return cipher.doFinal(bytes.copyOfRange(12, bytes.size)).toString(Charsets.UTF_8)
+    }
+}
 @Composable
 private fun RetroField(value: String, onValueChange: (String) -> Unit, label: String, placeholder: String) {
     OutlinedTextField(value, onValueChange, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
