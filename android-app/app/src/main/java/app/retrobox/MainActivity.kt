@@ -85,7 +85,8 @@ private val starterRecommendations = listOf(
 private fun RetroBoxApp() {
     var selected by remember { mutableStateOf(Section.DISCOVER) }
     var inventory by remember { mutableStateOf(emptyList<InventoryGame>()) }
-    var importMessage by remember { mutableStateOf("IMPORT YOUR KNULLI UNIQUE-GAMES EXPORT TO LOAD YOUR FULL LIBRARY.") }
+    var importMessage by remember { mutableStateOf("IMPORT A CSV OR SYNC DIRECTLY FROM YOUR ANBERNIC.") }
+    var deviceSyncBusy by remember { mutableStateOf(false) }
     var stagedFiles by remember { mutableStateOf(emptyList<PhoneDownload>()) }
     val context = LocalContext.current
     val csvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -99,6 +100,25 @@ private fun RetroBoxApp() {
         }.onFailure { importMessage = "IMPORT FAILED: ${it.message ?: "UNKNOWN ERROR"}" }
     }
     val importAction = { csvPicker.launch(arrayOf("text/*", "text/csv", "application/vnd.ms-excel")) }
+    val deviceSyncAction = {
+        if (!deviceSyncBusy) {
+            deviceSyncBusy = true
+            importMessage = "READING GAME FILES FROM KNULLI…"
+        }
+    }
+    LaunchedEffect(deviceSyncBusy) {
+        if (deviceSyncBusy) {
+            val result = withContext(Dispatchers.IO) { runCatching { scanKnulliCollection(context) } }
+            result.onSuccess { found ->
+                inventory = found
+                importMessage = "SYNC COMPLETE: ${found.size} GAME FILES READ FROM KNULLI."
+            }.onFailure { error ->
+                importMessage = "DEVICE SYNC FAILED: ${error.message ?: error.javaClass.simpleName}"
+            }
+            deviceSyncBusy = false
+        }
+    }
+
 
     MaterialTheme(colorScheme = darkColorScheme(
         background = Ink, surface = Panel, surfaceVariant = PanelRaised,
@@ -124,7 +144,7 @@ private fun RetroBoxApp() {
                 when (selected) {
                     Section.DISCOVER -> DiscoverScreen(inventory)
                     Section.FIND -> FindScreen(inventory, stagedFiles) { file -> if (stagedFiles.none { it.uri == file.uri }) stagedFiles = stagedFiles + file }
-                    Section.COLLECTION -> LibraryScreen(inventory, importMessage, importAction)
+                    Section.COLLECTION -> LibraryScreen(inventory, importMessage, importAction, deviceSyncBusy, deviceSyncAction)
                     Section.TRANSFER -> TransferScreen(stagedFiles) { file -> stagedFiles = stagedFiles.filterNot { it.uri == file.uri } }
                     Section.INSTALL -> InstallScreen()
                     Section.WISHLIST -> PlaceholderScreen("YOUR WISHLIST", "SAVED GAMES, SOURCE AVAILABILITY AND INSTALLED STATUS WILL APPEAR HERE.")
@@ -288,21 +308,25 @@ private fun TastePanel(weights: List<Float>, onWeightsChange: (List<Float>) -> U
 }
 
 @Composable
-private fun LibraryScreen(games: List<InventoryGame>, importMessage: String, onImport: () -> Unit) {
+private fun LibraryScreen(games: List<InventoryGame>, importMessage: String, onImport: () -> Unit,
+                          syncing: Boolean, onDeviceSync: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
-        ScreenHeading("COLLECTION / KNULLI", "YOUR GAME LIBRARY", "Your handheld remains the source of truth once live sync is connected.")
+        ScreenHeading("COLLECTION / KNULLI", "YOUR GAME LIBRARY",
+            "Sync installed games directly from your Anbernic, or import a prepared CSV catalogue.")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            StatCard("2,547", "UNIQUE TITLES", Cyan, Modifier.weight(1f))
-            StatCard("2,991", "EDITIONS", Magenta, Modifier.weight(1f))
-            StatCard("32", "PLATFORMS", Purple, Modifier.weight(1f))
+            StatCard(games.size.toString(), "LOADED TITLES", Cyan, Modifier.weight(1f))
+            StatCard(games.map { it.platforms }.distinct().size.toString(), "PLATFORMS", Magenta, Modifier.weight(1f))
+            StatCard(games.sumOf { it.editionCount.toIntOrNull() ?: 1 }.toString(), "EDITIONS", Purple, Modifier.weight(1f))
         }
         Spacer(Modifier.height(10.dp))
-        RetroActionButton("IMPORT KNULLI GAME LIST (CSV)", Cyan, onImport)
+        RetroActionButton(if (syncing) "READING KNULLI…" else "SYNC GAME LIST FROM DEVICE", Green, onDeviceSync, enabled = !syncing)
+        Spacer(Modifier.height(7.dp))
+        RetroActionButton("IMPORT GAME LIST (CSV)", Cyan, onImport)
         Text(importMessage, color = Yellow, fontSize = 9.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(vertical = 8.dp))
         if (games.isEmpty()) {
-            InfoPanel("LIVE DEVICE SYNC", "Connect your Anbernic to scan its gamelists and reconcile installed games, artwork and play history. CSV import is a fallback for now.")
+            InfoPanel("LIVE DEVICE SYNC", "Connect your Anbernic in DEVICE, then use SYNC GAME LIST FROM DEVICE. CSV import remains available as an alternative.")
         } else {
-            Text("${games.size} TITLE RECORDS LOADED", color = Green, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            Text("${games.size} GAME RECORDS LOADED", color = Green, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(games) { InventoryCard(it) }
             }
@@ -588,6 +612,43 @@ private fun InstallScreen() {
         Spacer(Modifier.height(12.dp))
         InfoPanel("NEXT STEP", "This milestone validates the Wi-Fi connection and reads the KNULLI ROM folders. Actual game copying and transfer verification will follow once the connection is tested against your RG35XX H.")
     }
+}
+
+// Read installed ROM filenames from the connected KNULLI SMB share.
+private fun scanKnulliCollection(context: android.content.Context): List<InventoryGame> {
+    val prefs = context.getSharedPreferences("retrobox_device", android.content.Context.MODE_PRIVATE)
+    val host = prefs.getString("host", null)?.trim().orEmpty()
+    val username = prefs.getString("username", "root") ?: "root"
+    require(host.isNotBlank()) { "Pair your Anbernic in DEVICE before syncing." }
+    val password = DeviceSecretStore(context).read("smb_password")
+    require(!password.isNullOrBlank()) { "No saved SMB password. Pair again in DEVICE." }
+    val props = java.util.Properties().apply {
+        setProperty("jcifs.smb.client.minVersion", "SMB202")
+        setProperty("jcifs.smb.client.maxVersion", "SMB210")
+        setProperty("jcifs.smb.client.connTimeout", "7000")
+        setProperty("jcifs.smb.client.responseTimeout", "7000")
+        setProperty("jcifs.smb.client.soTimeout", "7000")
+    }
+    val config = jcifs.config.PropertyConfiguration(props)
+    val base = jcifs.context.BaseContext(config)
+    val auth = jcifs.smb.NtlmPasswordAuthenticator("", username, password)
+    val smb = base.withCredentials(auth)
+    val root = jcifs.smb.SmbFile("smb://$host/share/roms/", smb)
+    val extensions = setOf("zip","7z","rar","iso","chd","cue","bin","nes","sfc","smc","gba","gbc","gb","nds","md","gen","sms","a26","a78","adf","d64","tap","dsk","cso","pbp","img","ccd","sub","z64","n64","v64","rom","pce","32x","gdi","cdi","wad","dol","elf","scummvm")
+    val games = linkedMapOf<String, InventoryGame>()
+    root.listFiles().filter { it.isDirectory }.forEach { systemDir ->
+        val platform = systemDir.name.trimEnd('/')
+        systemDir.listFiles().filter { it.isFile }.forEach { file ->
+            val name = file.name
+            val ext = name.substringAfterLast('.', "").lowercase()
+            if (ext in extensions) {
+                val title = name.substringBeforeLast('.').replace('_', ' ').replace('.', ' ').trim()
+                if (title.isNotBlank()) games.putIfAbsent("$platform|$title".lowercase(),
+                    InventoryGame(title, platform, "", "", false, false, "1"))
+            }
+        }
+    }
+    return games.values.sortedWith(compareBy<InventoryGame> { it.platforms.lowercase() }.thenBy { it.title.lowercase() })
 }
 
 private class DeviceSecretStore(private val context: android.content.Context) {
