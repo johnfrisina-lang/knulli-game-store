@@ -1,4 +1,4 @@
-name: RetroBox APK Artifact
+name: RetroBox Transfer APK Artifact
 
 on:
   push:
