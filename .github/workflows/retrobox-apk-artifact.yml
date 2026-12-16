@@ -3,7 +3,7 @@ name: RetroBox APK Artifact
 on:
   push:
     branches:
-      - android-retrobox
+      - android-transfer-only
     paths:
       - "android-app/**"
       - ".github/workflows/retrobox-apk-artifact.yml"
