@@ -2,14 +2,14 @@ name: Android RetroBox
 
 on:
   push:
-    branches: [android-retrobox]
+    branches: [android-transfer-only]
     paths:
       - "android-app/**"
-      - ".github/workflows/android-retrobox.yml"
+      - ".github/workflows/android-transfer-only.yml"
   pull_request:
     paths:
       - "android-app/**"
-      - ".github/workflows/android-retrobox.yml"
+      - ".github/workflows/android-transfer-only.yml"
   workflow_dispatch:
 
 jobs:
