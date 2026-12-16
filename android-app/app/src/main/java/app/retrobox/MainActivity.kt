@@ -681,12 +681,12 @@ private fun copyStagedFilesToKnulli(
     files: List<PhoneDownload>,
     platform: String
 ): List<PhoneDownload> {
-    require(platform.isNotBlank() && !platform.contains('/') && !platform.contains('\\\\')) { "Invalid destination platform." }
+    require(platform.isNotBlank() && !platform.contains('/') && !platform.contains('\\')) { "Invalid destination platform." }
     val (host, smb) = knulliSmbContext(context)
     val destinationRoot = jcifs.smb.SmbFile("smb://$host/share/roms/$platform/", smb)
     require(destinationRoot.exists() && destinationRoot.isDirectory) { "Destination platform folder does not exist." }
     val targets = files.map { source ->
-        val segments = source.path.replace('\\\\', '/').split('/').filter { it.isNotBlank() && it != "." }
+        val segments = source.path.replace('\\', '/').split('/').filter { it.isNotBlank() && it != "." }
         require(segments.isNotEmpty() && segments.none { it == ".." }) { "Unsafe source path: ${source.path}" }
         var parent = destinationRoot
         segments.dropLast(1).forEach { segment ->
